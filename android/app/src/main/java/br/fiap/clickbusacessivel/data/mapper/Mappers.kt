@@ -30,7 +30,12 @@ fun TripOptionDto.paraModelo() = ViagemOpcao(
     id = tripId, viaacao = company, origem = origin, destino = destination, data = departureDate,
     partida = departureTime, chegada = arrivalTime, duracao = durationLabel, preco = priceBrl,
     precoLabel = priceLabel, assentosLivres = availableSeats, classe = serviceClass
-)
+,
+    paradas = when (serviceClass) {
+        "Convencional" -> 1
+        "Executivo" -> 0
+        else -> 0
+    })
 
 fun SeatOptionDto.paraModelo() = Assento(numero = number, disponivel = isAvailable)
 

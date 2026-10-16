@@ -40,9 +40,11 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import br.fiap.clickbusacessivel.core.design.AppColors
 import br.fiap.clickbusacessivel.core.design.Dimens
+import br.fiap.clickbusacessivel.core.ui.components.BarraDeVoz
 import br.fiap.clickbusacessivel.feature.profile.ProfileScreen
 import br.fiap.clickbusacessivel.feature.results.ResultsScreen
 import br.fiap.clickbusacessivel.feature.review.ReviewScreen
+import br.fiap.clickbusacessivel.feature.search.SearchScreen
 import br.fiap.clickbusacessivel.feature.seats.SeatScreen
 import br.fiap.clickbusacessivel.feature.ticket.TicketScreen
 import br.fiap.clickbusacessivel.feature.trips.MyTripsScreen
@@ -63,14 +65,17 @@ object Rotas {
 
 private data class Destino(val rota: String, val rotulo: String, val icone: ImageVector)
 
-// Tres destinos apenas: a conversa e a porta de entrada de tudo (a busca por toque/teclado saiu).
+// Quatro destinos: a conversa continua sendo a porta de entrada, e a pesquisa manual atende quem
+// prefere procura tradicional. As duas usam a mesma busca e os mesmos resultados.
 private val destinos = listOf(
     Destino(Rotas.VOZ, "Conversar", Icons.Filled.Mic),
+    Destino(Rotas.BUSCA, "Buscar", Icons.Filled.Search),
     Destino(Rotas.VIAGENS, "Viagens", Icons.Filled.ConfirmationNumber),
     Destino(Rotas.PERFIL, "Perfil", Icons.Filled.Person)
 )
 
 private val titulos = mapOf(
+    Rotas.BUSCA to "Pesquisar passagens",
     Rotas.RESULTADOS to "Opções de viagem",
     Rotas.ASSENTOS to "Escolher assento",
     Rotas.REVISAO to "Revisar compra",
@@ -107,11 +112,18 @@ fun AppNavigation(vm: AppViewModel) {
 
         Box(Modifier.weight(1f)) {
             NavHost(navController = nav, startDestination = Rotas.VOZ) {
+                composable(Rotas.BUSCA) {
+                    SearchScreen(vm) { nav.navigate(Rotas.RESULTADOS) { launchSingleTop = true } }
+                }
                 composable(Rotas.RESULTADOS) {
-                    ResultsScreen(vm) { viagemId ->
-                        vm.abrirViagem(viagemId)
-                        nav.navigate(Rotas.ASSENTOS)
-                    }
+                    ResultsScreen(
+                        vm,
+                        aoEscolher = { viagemId ->
+                            vm.abrirViagem(viagemId)
+                            nav.navigate(Rotas.ASSENTOS)
+                        },
+                        aoBuscar = { nav.navigate(Rotas.BUSCA) { launchSingleTop = true } }
+                    )
                 }
                 composable(Rotas.ASSENTOS) { SeatScreen(vm) { nav.navigate(Rotas.REVISAO) } }
                 composable(Rotas.REVISAO) {
@@ -128,6 +140,14 @@ fun AppNavigation(vm: AppViewModel) {
                     }
                 }
                 composable(Rotas.PERFIL) { ProfileScreen(vm) }
+            }
+        }
+
+        // Camada de voz persistente: continua a conversa enquanto a pessoa navega pelos resultados,
+        // pela pesquisa manual, por viagens ou pelo perfil. Tocar nela volta para a tela de conversa.
+        if (!ehModoVoz) {
+            Box(Modifier.padding(horizontal = Dimens.space12, vertical = Dimens.space8)) {
+                BarraDeVoz(vm, aoAbrirConversa = { nav.navigate(Rotas.VOZ) { launchSingleTop = true } })
             }
         }
 

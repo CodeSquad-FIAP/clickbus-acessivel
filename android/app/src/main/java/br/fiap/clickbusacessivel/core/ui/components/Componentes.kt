@@ -1,6 +1,7 @@
 package br.fiap.clickbusacessivel.core.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -105,6 +106,32 @@ fun BotaoSecundario(
             Spacer(Modifier.width(Dimens.space8))
         }
         Text(texto, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
+    }
+}
+
+/**
+ * Chip de escolha (data, classe, ordenacao): nao ocupa a largura toda e mostra o estado escolhido.
+ * Alvo de toque de 48 dp, como todo elemento acionavel do aplicativo.
+ */
+@Composable
+fun ChipEscolha(texto: String, marcado: Boolean, aoClicar: () -> Unit, testTag: String? = null) {
+    Row(
+        modifier = Modifier
+            .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
+            .heightIn(min = Dimens.touchTarget)
+            .clip(RoundedCornerShape(Dimens.radiusMedium))
+            .background(if (marcado) MaterialTheme.colorScheme.primary else AppColors.Surface)
+            .border(Dimens.borderThick, MaterialTheme.colorScheme.primary, RoundedCornerShape(Dimens.radiusMedium))
+            .clickable(role = Role.Button, onClick = aoClicar)
+            .padding(horizontal = Dimens.space16, vertical = Dimens.space8),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            texto,
+            color = if (marcado) Color.White else MaterialTheme.colorScheme.primary,
+            fontWeight = FontWeight.Bold,
+            style = MaterialTheme.typography.labelLarge
+        )
     }
 }
 

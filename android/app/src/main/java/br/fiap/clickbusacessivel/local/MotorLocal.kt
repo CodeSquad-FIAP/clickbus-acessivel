@@ -84,11 +84,19 @@ class MotorLocal(
                     preco = viagem.preco,
                     precoLabel = FormatoLocal.dinheiro(viagem.preco),
                     assentosLivres = assentosLivres(viagem.id, viagem.assentos).size,
-                    classe = viagem.classe
+                    classe = viagem.classe,
+                    paradas = paradasDe(viagem.classe, viagem.id)
                 )
             }
             .filter { it.assentosLivres >= passageiros }
             .toList()
+    }
+
+    /** Paradas coerentes com o conforto da classe (semi-leito para cima e direto). */
+    internal fun paradasDe(classe: String, viagemId: String): Int = when (classe) {
+        "Convencional" -> 1 + abs(CatalogoLocal.hash(viagemId) % 2)
+        "Executivo" -> abs(CatalogoLocal.hash(viagemId) % 2)
+        else -> 0
     }
 
     fun detalhes(viagemId: String): DetalheViagem? {

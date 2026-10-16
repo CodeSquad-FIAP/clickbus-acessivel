@@ -60,7 +60,10 @@ class InterpretadorLocal(private val motor: MotorLocal) {
                 "nenhuma", contexto
             )
 
-        // 3) comprar a viagem JA escolhida (se ainda nao ha viagem, "quero comprar ... de X para Y"
+        // 3) refinamentos da busca aberta: filtros, ordenacao e data de volta
+        refinar(texto, contexto)?.let { return it }
+
+        // 4) comprar a viagem JA escolhida (se ainda nao ha viagem, "quero comprar ... de X para Y"
         //    e uma busca: a frase abaixo continua para o passo de busca)
         if (contexto.viagemId != null && contem(texto, "quero comprar", "pode comprar", "vou comprar", "fechar a compra",
                 "quero reservar", "pode reservar", "quero essa", "quero esse", "fechar pedido"))
@@ -124,6 +127,110 @@ class InterpretadorLocal(private val motor: MotorLocal) {
             append("Qual você quer?")
         }
         return resposta(fala, "resultados", novo)
+    }
+
+    /**
+     * Filtros pedidos por voz: "a mais barata", "só direto", "pela manhã", "só leito", "limpar filtros"
+     * e "volta no dia 20". O refinamento entra na MESMA busca da tela manual e os resultados exibidos
+     * passam a ser estes — sem recomeçar nada.
+     */
+    private fun refinar(texto: String, contexto: ContextoLocal): RespostaInterpretada? {
+        val atuais = lerFiltros(contexto.filtros)
+
+        val limpar = contem(texto, "limpar filtro", "limpar os filtros", "sem filtro", "sem filtros",
+            "mostrar tudo", "mostra tudo", "todas as opcoes", "todas as viagens", "tira os filtros")
+        val ordem = when {
+            contem(texto, "mais barata", "mais barato", "menor preco", "menor valor") -> "Mais barata"
+            contem(texto, "mais cedo", "primeira saida", "primeiro horario", "mais rapida", "mais rapido") -> "Mais cedo"
+            else -> null
+        }
+        val periodo = when {
+            contem(texto, "pela manha", "de manha", "na parte da manha", "so de manha") -> "Manhã"
+            contem(texto, "a tarde", "de tarde", "na parte da tarde", "so a tarde") -> "Tarde"
+            contem(texto, "a noite", "de noite", "na parte da noite", "so a noite") -> "Noite"
+            else -> null
+        }
+        val direto = if (contem(texto, "direto", "diretas", "sem parada", "sem paradas", "sem escala",
+                "sem escalas", "sem baldeacao", "que va direto")) true else null
+        val classe = listOf("Cama", "Leito", "Semi-leito", "Executivo", "Convencional").firstOrNull { c ->
+            val n = normalizar(c)
+            contem(texto, "so $n", "somente $n", "apenas $n", "filtra $n", "so o $n", "so a $n", "so os $n", "so as $n")
+        }
+        val volta = dataDaVolta(texto)
+        val pedeIdaEVolta = texto.contains("volta")
+
+        if (!limpar && ordem == null && periodo == null && direto == null && classe == null && volta == null && !pedeIdaEVolta)
+            return null
+
+        val origemId = contexto.origemId ?: return null
+        val destinoId = contexto.destinoId ?: return null
+        val data = runCatching { LocalDate.parse(contexto.data) }.getOrElse { LocalDate.now() }
+        val passageiros = contexto.passageiros.coerceAtLeast(1)
+        val base = motor.buscar(origemId, destinoId, data, passageiros)
+
+        val novos = when {
+            limpar -> FiltrosDeBusca()
+            else -> atuais.com(ordem = ordem, periodo = periodo, classe = classe, somenteDireto = direto)
+        }
+        val lista = novos.aplicar(base)
+
+        val novoContexto = contexto.copy(
+            filtros = novos.serializar(),
+            dataVolta = volta?.toString() ?: contexto.dataVolta,
+            etapa = "busca"
+        )
+
+        // ida e volta sem data de volta: pergunta o dia
+        if (pedeIdaEVolta && volta == null && contexto.dataVolta == null) {
+            return resposta(
+                "Certo, ida e volta. Qual dia você quer para a volta?",
+                "resultados", novoContexto
+            )
+        }
+
+        val comoEsta = if (novos.vazio) "sem filtros" else "com ${novos.ativos.joinToString(", ").lowercase()}"
+        if (lista.isEmpty()) {
+            return resposta(
+                "Com esses filtros não sobrou nenhuma opção nesse dia. Posso limpar os filtros ou trocar a data — qual você prefere?",
+                "resultados", novoContexto, ok = false, filtrosMudaram = true
+            )
+        }
+
+        val melhor = when (novos.ordem) {
+            OrdemDaBusca.MAIS_BARATA -> lista.first()
+            OrdemDaBusca.MAIS_CEDO -> lista.first()
+            OrdemDaBusca.RECOMENDADA -> lista.minByOrNull { it.preco } ?: lista.first()
+        }
+        val fala = buildString {
+            when {
+                limpar -> append("Filtros limpos. ")
+                direto == true && ordem == null && periodo == null && classe == null -> append("Mostrando só as viagens diretas. ")
+                ordem != null -> append("Ordenado por ${novos.ordem.rotulo.lowercase()}. ")
+                periodo != null -> append("Mostrando as partidas da ${periodo.lowercase()}. ")
+                classe != null -> append("Mostrando só ${classe.lowercase()}. ")
+                else -> append("Atualizei os filtros. ")
+            }
+            if (volta != null) append("Anotei a volta para ${diaFalado(volta)}. Você alterna entre Ida e Volta na tela. ")
+            append("São ${lista.size} opção${if (lista.size > 1) "ões" else ""} $comoEsta nesse dia. ")
+            append("A melhor agora sai ${melhor.partida}, ${melhor.viaacao}, ${melhor.classe}, ${melhor.paradasLabel}, ${melhor.precoLabel}. ")
+            append("Já está na tela.")
+        }
+        return resposta(fala, "resultados", novoContexto, filtrosMudaram = true)
+    }
+
+    /**
+     * Data da volta: qualquer mencao a "volta" liga a ida e volta, e o dia e a data falada na frase
+     * ("e a volta no dia 25/10", "volta amanha"). Sem data, a conversa pergunta o dia.
+     */
+    private fun dataDaVolta(texto: String): LocalDate? {
+        if (!texto.contains("volta")) return null
+        // "ida e volta" sem dia nenhum: o dia vem no proximo turno
+        val semDia = contem(texto, "ida e volta", "ida e a volta") &&
+            !contem(texto, "volta no", "volta dia", "volta em", "volta para", "volta amanha", "volta hoje") &&
+            !Regex("volta\\s+\\d").containsMatchIn(texto) &&
+            !Regex("\\d{1,2}\\s*/\\s*\\d{1,2}").containsMatchIn(texto)
+        if (semDia) return null
+        return acharData(texto)
     }
 
     private fun escolherViagem(texto: String, contexto: ContextoLocal, listar: Boolean): RespostaInterpretada? {
@@ -500,21 +607,46 @@ class InterpretadorLocal(private val motor: MotorLocal) {
 
     private fun contem(texto: String, vararg termos: String): Boolean = termos.any { texto.contains(it) }
 
-    private fun resposta(fala: String, acao: String, contexto: ContextoLocal, ok: Boolean = true): RespostaInterpretada =
-        RespostaInterpretada(
+    private fun resposta(
+        fala: String, acao: String, contexto: ContextoLocal, ok: Boolean = true,
+        filtrosMudaram: Boolean = false
+    ): RespostaInterpretada {
+        val filtros = lerFiltros(contexto.filtros)
+        return RespostaInterpretada(
             fala = fala, acao = acao, ok = ok, contexto = contexto.serializar(),
             origemId = contexto.origemId, destinoId = contexto.destinoId, data = contexto.data,
             passageiros = contexto.passageiros, viagemId = contexto.viagemId, reservaId = contexto.reservaId,
-            assentos = contexto.assentos
+            assentos = contexto.assentos,
+            ordem = if (filtrosMudaram) filtros.ordem.rotulo else null,
+            periodo = if (filtrosMudaram) filtros.periodo else null,
+            classe = if (filtrosMudaram) filtros.classe else null,
+            somenteDireto = if (filtrosMudaram) filtros.somenteDireto else null,
+            filtrosAtualizados = filtrosMudaram,
+            dataVolta = contexto.dataVolta
         )
+    }
 
     companion object {
         fun normalizar(texto: String): String {
             val semAcento = Normalizer.normalize(texto.lowercase(), Normalizer.Form.NFD)
-                .filter { it.code < 128 && (it.isLetterOrDigit() || it == ' ') }
+                .map { if (it.code < 128 && it.isLetterOrDigit()) it else ' ' }
+                .joinToString("")
             return semAcento.split(' ').filter { it.isNotBlank() }.joinToString(" ")
         }
     }
+}
+
+/** Texto simples dos filtros correntes, guardado dentro do contexto da conversa. */
+private fun FiltrosDeBusca.serializar(): String = listOf(periodo ?: "", classe ?: "", if (somenteDireto) "direto" else "", ordem.name).joinToString("~")
+
+private fun lerFiltros(texto: String?): FiltrosDeBusca {
+    if (texto.isNullOrBlank()) return FiltrosDeBusca()
+    val partes = texto.split("~")
+    fun valor(i: Int) = partes.getOrNull(i)?.takeIf { it.isNotBlank() }
+    return FiltrosDeBusca(
+        periodo = valor(0), classe = valor(1), somenteDireto = valor(2) == "direto",
+        ordem = OrdemDaBusca.entries.firstOrNull { it.name == valor(3) } ?: OrdemDaBusca.RECOMENDADA
+    )
 }
 
 /** Memoria curta da conversa (o que ja foi dito), guardada como texto simples no proprio app. */
@@ -526,9 +658,14 @@ data class ContextoLocal(
     val viagemId: String? = null,
     val reservaId: String? = null,
     val assentos: List<Int> = emptyList(),
-    val etapa: String? = null
+    val etapa: String? = null,
+    val filtros: String = "",
+    val dataVolta: String? = null
 ) {
-    fun serializar(): String = listOf(origemId, destinoId, data, passageiros, viagemId, reservaId, assentos.joinToString("-"), etapa).joinToString("|")
+    fun serializar(): String = listOf(
+        origemId, destinoId, data, passageiros, viagemId, reservaId,
+        assentos.joinToString("-"), etapa, filtros, dataVolta
+    ).joinToString("|")
 
     companion object {
         fun ler(texto: String?): ContextoLocal {
@@ -540,7 +677,9 @@ data class ContextoLocal(
                 passageiros = valor(3)?.toIntOrNull() ?: 1,
                 viagemId = valor(4), reservaId = valor(5),
                 assentos = valor(6)?.split("-")?.mapNotNull { it.toIntOrNull() } ?: emptyList(),
-                etapa = valor(7)
+                etapa = valor(7),
+                filtros = valor(8) ?: "",
+                dataVolta = valor(9)
             )
         }
     }

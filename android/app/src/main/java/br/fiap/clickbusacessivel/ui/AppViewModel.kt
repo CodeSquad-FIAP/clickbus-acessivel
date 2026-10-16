@@ -18,6 +18,9 @@ import br.fiap.clickbusacessivel.domain.model.Periodo
 import br.fiap.clickbusacessivel.domain.model.Reserva
 import br.fiap.clickbusacessivel.domain.model.Usuario
 import br.fiap.clickbusacessivel.domain.model.ViagemOpcao
+import br.fiap.clickbusacessivel.local.FiltrosDeBusca
+import br.fiap.clickbusacessivel.local.OrdemDaBusca
+import br.fiap.clickbusacessivel.local.TrechoDaViagem
 import br.fiap.clickbusacessivel.voice.EstadoVoz
 import br.fiap.clickbusacessivel.voice.ModoVoz
 import kotlinx.coroutines.launch
@@ -58,12 +61,33 @@ class AppViewModel : ViewModel() {
     var buscando by mutableStateOf(false); private set
     var erroBusca by mutableStateOf<String?>(null); private set
     var resultados by mutableStateOf<List<ViagemOpcao>>(emptyList()); private set
-    var filtroPeriodo by mutableStateOf<Periodo?>(null); private set
+    var filtros by mutableStateOf(FiltrosDeBusca()); private set
+    var dataVolta by mutableStateOf<String?>(null); private set
+    var resultadosVolta by mutableStateOf<List<ViagemOpcao>>(emptyList()); private set
+    var trecho by mutableStateOf(TrechoDaViagem.IDA); private set
     var avisoDados by mutableStateOf(""); private set
     var jaBuscou by mutableStateOf(false); private set
 
-    val resultadosFiltrados: List<ViagemOpcao>
-        get() = filtroPeriodo?.let { periodo -> resultados.filter { it.periodo == periodo } } ?: resultados
+    /** Ida e volta: a tela mostra um trecho por vez, com os MESMOS filtros. */
+    val temVolta: Boolean get() = dataVolta != null
+    val resultadosDoTrecho: List<ViagemOpcao>
+        get() = if (trecho == TrechoDaViagem.VOLTA) resultadosVolta else resultados
+    val resultadosFiltrados: List<ViagemOpcao> get() = filtros.aplicar(resultadosDoTrecho)
+    val totalDoTrecho: Int get() = resultadosDoTrecho.size
+    val filtrosAtivos: List<String> get() = filtros.ativos
+
+    val dataVoltaFormatada: String
+        get() = dataVolta?.let { valor ->
+            runCatching { LocalDate.parse(valor).format(DateTimeFormatter.ofPattern("dd/MM/yyyy")) }.getOrDefault(valor)
+        } ?: ""
+
+    /** Rotulo do trecho em exibicao, usado no seletor Ida/Volta. */
+    val rotuloDoTrecho: String
+        get() = if (trecho == TrechoDaViagem.VOLTA) "${nomeCidadeDestino} → ${nomeCidadeOrigem}" else "${nomeCidadeOrigem} → ${nomeCidadeDestino}"
+
+    /** Compatibilidade com a primeira versao da tela de resultados. */
+    val filtroPeriodo: Periodo?
+        get() = filtros.periodo?.let { rotulo -> Periodo.entries.firstOrNull { it.rotulo == rotulo } }
 
     // ---- viagem escolhida / reserva ----
     var detalhe by mutableStateOf<DetalheViagem?>(null); private set
@@ -186,7 +210,25 @@ class AppViewModel : ViewModel() {
     fun definirDestino(id: String) { destinoId = id }
     fun definirData(valor: String) { dataBusca = valor }
     fun definirPassageiros(quantidade: Int) { passageiros = quantidade.coerceIn(1, 10) }
-    fun definirFiltroPeriodo(periodo: Periodo?) { filtroPeriodo = periodo }
+    // ---- filtros e trecho (usados pela tela manual E pela voz) ----
+    fun definirDataVolta(valor: String?) {
+        dataVolta = valor?.takeIf { it.isNotBlank() }
+        trecho = TrechoDaViagem.IDA
+    }
+    fun definirTrecho(valor: TrechoDaViagem) { trecho = valor }
+    fun definirPeriodo(periodo: Periodo?) { filtros = filtros.copy(periodo = periodo?.rotulo) }
+    fun definirFiltroPeriodo(periodo: Periodo?) = definirPeriodo(periodo)
+    fun definirClasseDesejada(classe: String?) { filtros = filtros.copy(classe = classe) }
+    fun definirOrdemDaBusca(ordem: OrdemDaBusca) { filtros = filtros.copy(ordem = ordem) }
+    fun alternarSomenteDireto() { filtros = filtros.copy(somenteDireto = !filtros.somenteDireto) }
+    fun limparFiltros() { filtros = FiltrosDeBusca() }
+    fun aplicarFiltros(novos: FiltrosDeBusca) { filtros = novos }
+
+    /** Pesquisa manual: usa exatamente a mesma busca e os mesmos resultados da voz. */
+    fun pesquisarManual() {
+        trecho = TrechoDaViagem.IDA
+        buscar()
+    }
 
     fun buscar() {
         viewModelScope.launch {
@@ -196,8 +238,10 @@ class AppViewModel : ViewModel() {
             try {
                 val (opcoes, aviso) = trips.buscar(origemId, destinoId, dataBusca, passageiros)
                 resultados = opcoes
+                resultadosVolta = dataVolta?.let { volta ->
+                    runCatching { trips.buscar(destinoId, origemId, volta, passageiros).first }.getOrDefault(emptyList())
+                } ?: emptyList()
                 avisoDados = aviso
-                filtroPeriodo = null
             } catch (erro: ApiException) {
                 erroBusca = erro.message
                 if (erro.semConexao) erroConexao = erro.message
@@ -446,7 +490,18 @@ class AppViewModel : ViewModel() {
                 resposta.destinoId?.let { destinoId = it }
                 resposta.data?.let { dataBusca = it }
                 resposta.passageiros?.let { definirPassageiros(it) }
-                definirFiltroPeriodo(null)
+                resposta.dataVolta?.let { definirDataVolta(it) }
+                // filtros pedidos por voz: substituem o conjunto inteiro quando vierem marcados
+                if (resposta.filtrosAtualizados) {
+                    aplicarFiltros(
+                        FiltrosDeBusca(
+                            periodo = resposta.periodo,
+                            classe = resposta.classe,
+                            somenteDireto = resposta.somenteDireto == true,
+                            ordem = OrdemDaBusca.porRotulo(resposta.ordem) ?: OrdemDaBusca.RECOMENDADA
+                        )
+                    )
+                }
                 buscar()
                 rotaPedida = "resultados"
             }

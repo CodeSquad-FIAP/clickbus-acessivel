@@ -9,6 +9,7 @@ import br.fiap.clickbusacessivel.local.ReservaLocal
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -149,6 +150,61 @@ class InterpretadorLocalTest {
         assertTrue(r.fala.contains("opções"))
         assertEquals("cidade-sao-paulo", r.origemId)
         assertEquals("cidade-rio-de-janeiro", r.destinoId)
+    }
+
+    @Test fun `refinamento por voz muda a ordenacao e a fala anuncia a melhor`() {
+        val busca = falar("quero uma passagem de São Paulo para o Rio amanhã")
+        var contexto = ContextoLocal.ler(busca.contexto)
+
+        val barata = falar("qual é a mais barata?", contexto)
+        assertEquals("resultados", barata.acao)
+        assertTrue(barata.filtrosAtualizados)
+        assertEquals("Mais barata", barata.ordem)
+        assertTrue(barata.fala.contains("mais barata"))
+        assertTrue(barata.fala.contains("Já está na tela"))
+
+        // o contexto guarda o filtro: o proximo pedido refina EM CIMA dele
+        contexto = ContextoLocal.ler(barata.contexto)
+        val direto = falar("só as diretas", contexto)
+        assertTrue(direto.filtrosAtualizados)
+        assertEquals(true, direto.somenteDireto)
+        assertEquals("Mais barata", direto.ordem)      // manteve a ordenacao anterior
+        assertTrue(direto.fala.contains("diretas"))
+
+        // limpar volta ao estado inicial
+        val limpo = falar("limpar filtros", ContextoLocal.ler(direto.contexto))
+        assertTrue(limpo.filtrosAtualizados)
+        assertEquals(false, limpo.somenteDireto)
+        assertTrue(limpo.fala.contains("Filtros limpos"))
+    }
+
+    @Test fun `filtro por periodo e por classe sao entendidos`() {
+        val busca = falar("quero uma passagem de São Paulo para o Rio amanhã")
+        val manha = falar("só as saídas pela manhã", ContextoLocal.ler(busca.contexto))
+        assertEquals("Manhã", manha.periodo)
+        val leito = falar("mostra só leito", ContextoLocal.ler(manha.contexto))
+        assertEquals("Leito", leito.classe)
+        assertEquals("Manhã", leito.periodo)          // somou ao filtro anterior
+    }
+
+    @Test fun `ida e volta registra a data da volta e pede o dia quando nao vem`() {
+        val busca = falar("quero uma passagem de São Paulo para o Rio amanhã")
+        val semDia = falar("quero ida e volta", ContextoLocal.ler(busca.contexto))
+        assertTrue(semDia.fala.contains("Qual dia você quer para a volta"))
+
+        val comDia = falar("e a volta no dia 25/10", ContextoLocal.ler(busca.contexto))
+        val voltaAmanha = falar("e a volta amanhã", ContextoLocal.ler(busca.contexto))
+        assertEquals("volta amanha -> fala=" + voltaAmanha.fala, "2026-10-17", voltaAmanha.dataVolta)
+        assertEquals("acao=" + comDia.acao + " fala=" + comDia.fala, "2026-10-25", comDia.dataVolta)
+    }
+
+    @Test fun `cada viagem diz se e direta ou quantas paradas tem`() {
+        val r = falar("quero uma passagem de São Paulo para o Rio amanhã")
+        val opcoes = motor.buscar("cidade-sao-paulo", "cidade-rio-de-janeiro", java.time.LocalDate.now().plusDays(1), 1)
+        assertTrue(opcoes.any { it.paradas == 0 })
+        assertTrue(opcoes.any { it.paradas > 0 })
+        assertTrue(opcoes.any { it.paradasLabel == "Direto" })
+        assertTrue(r.fala.contains("opções"))
     }
 
     @Test fun `frase sem sentido orienta sem quebrar`() {

@@ -37,7 +37,8 @@ object PoliticaDeConfirmacao {
     fun normalizar(fala: String?): String {
         if (fala.isNullOrBlank()) return ""
         val semAcento = java.text.Normalizer.normalize(fala.trim().lowercase(), java.text.Normalizer.Form.NFD)
-            .filter { it.code < 128 && (it.isLetterOrDigit() || it == ' ') }
+            .map { if (it.code < 128 && it.isLetterOrDigit()) it else ' ' }
+            .joinToString("")
         return semAcento.split(' ').filter { it.isNotBlank() }.joinToString(" ")
     }
 

@@ -6,8 +6,12 @@ data class Cidade(val id: String, val nome: String, val rotulo: String)
 data class ViagemOpcao(
     val id: String, val viaacao: String, val origem: String, val destino: String, val data: String,
     val partida: String, val chegada: String, val duracao: String, val preco: Double,
-    val precoLabel: String, val assentosLivres: Int, val classe: String
+    val precoLabel: String, val assentosLivres: Int, val classe: String,
+    val paradas: Int = 0
 ) {
+    /** "Direto" ou "N paradas" — usado no cartao de resultado e no filtro por voz. */
+    val paradasLabel: String get() = if (paradas == 0) "Direto" else if (paradas == 1) "1 parada" else "$paradas paradas"
+
     val periodo: Periodo get() = when (partida.take(2).toIntOrNull() ?: 12) {
         in 0..11 -> Periodo.MANHA
         in 12..17 -> Periodo.TARDE
@@ -66,5 +70,8 @@ data class CotacaoCancelamento(
 data class RespostaInterpretada(
     val fala: String, val acao: String, val ok: Boolean, val contexto: String?,
     val origemId: String?, val destinoId: String?, val data: String?, val passageiros: Int?,
-    val viagemId: String?, val reservaId: String?, val assentos: List<Int>
+    val viagemId: String?, val reservaId: String?, val assentos: List<Int>,
+    // refinamentos pedidos por voz: entram na MESMA busca que a tela manual usa
+    val ordem: String? = null, val periodo: String? = null, val classe: String? = null,
+    val somenteDireto: Boolean? = null, val filtrosAtualizados: Boolean = false, val dataVolta: String? = null
 )
