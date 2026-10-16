@@ -106,6 +106,7 @@ class AppViewModel : ViewModel() {
                 if (cidades.isNotEmpty() && cidades.none { it.id == origemId }) origemId = cidades.first().id
                 if (cidades.size > 1 && cidades.none { it.id == destinoId }) destinoId = cidades[1].id
                 usuario = auth.entrar("demo@exemplo.com", "demo12345")
+                usarNomeDaConta()
                 prepararVoz()
             } catch (erro: ApiException) {
                 erroConexao = erro.message
@@ -124,6 +125,7 @@ class AppViewModel : ViewModel() {
             erroSessao = null
             try {
                 usuario = auth.entrar(email, senha)
+                usarNomeDaConta()
             } catch (erro: ApiException) {
                 if (!silencioso) erroSessao = erro.message
             } finally {
@@ -235,6 +237,11 @@ class AppViewModel : ViewModel() {
     }
 
     fun definirNomePassageiro(valor: String) { nomePassageiro = valor }
+
+    /** Sem digitacao: o nome do bilhete vem da conta; se a pessoa quiser, pode alterar na tela. */
+    private fun usarNomeDaConta() {
+        if (nomePassageiro.isBlank()) nomePassageiro = usuario?.nome?.takeIf { it.isNotBlank() } ?: "Viajante"
+    }
 
     fun prepararReserva() {
         val viagem = detalhe ?: return

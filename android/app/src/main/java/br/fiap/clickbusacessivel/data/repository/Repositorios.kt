@@ -24,112 +24,101 @@ import br.fiap.clickbusacessivel.domain.model.Reserva
 import br.fiap.clickbusacessivel.domain.model.Usuario
 import br.fiap.clickbusacessivel.domain.model.ViagemOpcao
 
-/** Consulta de viagens, assentos e embarque (adaptador substituivel por API autorizada). */
-class TripsRepository(private val api: ApiClient) {
+/**
+ * Consulta de viagens, assentos e embarque. Tem duas versoes: [TripsRemotos] (API .NET, modo online)
+ * e [TripsLocais] (catalogo dentro do aparelho, modo local — o que o aplicativo usa por padrao).
+ */
+interface TripsRepository {
+    suspend fun cidades(): List<Cidade>
+    suspend fun buscar(origem: String, destino: String, data: String, passageiros: Int): Pair<List<ViagemOpcao>, String>
+    suspend fun detalhes(viagemId: String): DetalheViagem
+    suspend fun embarque(viagemId: String): Embarque
+}
 
-    suspend fun cidades(): List<Cidade> =
+/** Conta e sessao. */
+interface AuthRepository {
+    suspend fun entrar(email: String, senha: String): Usuario
+    fun sair()
+    fun temSessao(): Boolean
+    suspend fun atualizarPreferencias(respostasCurtas: Boolean?, falarEmVozAlta: Boolean?, canal: String?): Usuario
+}
+
+/** Compra e gestao de viagens. Toda acao com efeito exige confirmacao explicita. */
+interface BookingsRepository {
+    suspend fun prepararReserva(viagemId: String, assentos: List<Int>, passageiro: String, chaveIdempotencia: String): Reserva
+    suspend fun confirmar(reservaId: String, confirmacao: String): Reserva
+    suspend fun minhasViagens(): List<Reserva>
+    suspend fun bilhete(reservaId: String): Bilhete
+    suspend fun cotacaoCancelamento(reservaId: String): RefundQuote
+    suspend fun cancelar(reservaId: String, confirmacao: String): Reserva
+    suspend fun remarcar(reservaId: String, novaViagemId: String, assentos: List<Int>, confirmacao: String): Reserva
+}
+
+/** Modo online: fala com a API .NET (usado quando o build tem `-PapiBaseUrl=...`). */
+class TripsRemotos(private val api: ApiClient) : TripsRepository {
+
+    override suspend fun cidades(): List<Cidade> =
         api.json.decodeFromString<List<CityDto>>(api.get("/api/trips/cities")).map { it.paraModelo() }
 
-    suspend fun buscar(origem: String, destino: String, data: String, passageiros: Int): Pair<List<ViagemOpcao>, String> {
+    override suspend fun buscar(origem: String, destino: String, data: String, passageiros: Int): Pair<List<ViagemOpcao>, String> {
         val resposta = api.json.decodeFromString<TripSearchResponse>(
-            api.get(
-                "/api/trips/search",
-                mapOf(
-                    "origin" to origem,
-                    "destination" to destino,
-                    "date" to data,
-                    "passengers" to passageiros.toString()
-                )
-            )
+            api.get("/api/trips/search", mapOf("origin" to origem, "destination" to destino, "date" to data, "passengers" to passageiros.toString()))
         )
         return resposta.options.map { it.paraModelo() } to resposta.disclaimer
     }
 
-    suspend fun detalhes(viagemId: String): DetalheViagem =
+    override suspend fun detalhes(viagemId: String): DetalheViagem =
         api.json.decodeFromString<TripDetailsDto>(api.get("/api/trips/$viagemId")).paraModelo()
 
-    suspend fun embarque(viagemId: String): Embarque =
+    override suspend fun embarque(viagemId: String): Embarque =
         api.json.decodeFromString<BoardingInfoDto>(api.get("/api/trips/$viagemId/boarding")).paraModelo()
 }
 
-/** Conta e sessao (token JWT guardado apenas em memoria). */
-class AuthRepository(private val api: ApiClient) {
+class AuthRemotos(private val api: ApiClient) : AuthRepository {
 
-    suspend fun entrar(email: String, senha: String): Usuario {
-        val resultado = api.json.decodeFromString<AuthResult>(
-            api.post("/api/auth/login", api.json.encodeToString(LoginRequest(email, senha)))
-        )
+    override suspend fun entrar(email: String, senha: String): Usuario {
+        val resultado = api.json.decodeFromString<AuthResult>(api.post("/api/auth/login", api.json.encodeToString(LoginRequest(email, senha))))
         api.definirToken(resultado.token)
         return resultado.user.paraModelo()
     }
 
-    fun sair() = api.definirToken(null)
-    fun temSessao(): Boolean = api.tokenAtual() != null
+    override fun sair() = api.definirToken(null)
+    override fun temSessao(): Boolean = api.tokenAtual() != null
 
-    suspend fun atualizarPreferencias(
-        respostasCurtas: Boolean?,
-        falarEmVozAlta: Boolean?,
-        canal: String?
-    ): Usuario = api.json.decodeFromString<UserDto>(
-        api.put(
-            "/api/auth/preferences",
-            api.json.encodeToString(PreferencesRequest(respostasCurtas, falarEmVozAlta, canal)),
-            autenticado = true
-        )
-    ).paraModelo()
+    override suspend fun atualizarPreferencias(respostasCurtas: Boolean?, falarEmVozAlta: Boolean?, canal: String?): Usuario =
+        api.json.decodeFromString<UserDto>(
+            api.put("/api/auth/preferences", api.json.encodeToString(PreferencesRequest(respostasCurtas, falarEmVozAlta, canal)), autenticado = true)
+        ).paraModelo()
 }
 
-/** Compra e gestao de viagens. Toda acao com efeito exige confirmacao explicita no servidor. */
-class BookingsRepository(private val api: ApiClient) {
+class BookingsRemotos(private val api: ApiClient) : BookingsRepository {
 
-    suspend fun prepararReserva(
-        viagemId: String,
-        assentos: List<Int>,
-        passageiro: String,
-        chaveIdempotencia: String
-    ): Reserva = api.json.decodeFromString<BookingSummaryDto>(
-        api.post(
-            "/api/bookings/draft",
-            api.json.encodeToString(DraftRequest(viagemId, assentos, passageiro, chaveIdempotencia, assentos.size)),
-            autenticado = true
-        )
-    ).paraModelo()
-
-    suspend fun confirmar(reservaId: String, confirmacao: String): Reserva =
+    override suspend fun prepararReserva(viagemId: String, assentos: List<Int>, passageiro: String, chaveIdempotencia: String): Reserva =
         api.json.decodeFromString<BookingSummaryDto>(
-            api.post(
-                "/api/bookings/$reservaId/confirm",
-                api.json.encodeToString(ConfirmationRequest(confirmacao)),
-                autenticado = true
-            )
+            api.post("/api/bookings/draft", api.json.encodeToString(DraftRequest(viagemId, assentos, passageiro, chaveIdempotencia, assentos.size)), autenticado = true)
         ).paraModelo()
 
-    suspend fun minhasViagens(): List<Reserva> =
-        api.json.decodeFromString<List<BookingSummaryDto>>(api.get("/api/bookings/mine", autenticado = true))
-            .map { it.paraModelo() }
+    override suspend fun confirmar(reservaId: String, confirmacao: String): Reserva =
+        api.json.decodeFromString<BookingSummaryDto>(
+            api.post("/api/bookings/$reservaId/confirm", api.json.encodeToString(ConfirmationRequest(confirmacao)), autenticado = true)
+        ).paraModelo()
 
-    suspend fun bilhete(reservaId: String): Bilhete =
-        api.json.decodeFromString<TicketDto>(api.get("/api/bookings/$reservaId/ticket", autenticado = true))
-            .paraModelo()
+    override suspend fun minhasViagens(): List<Reserva> =
+        api.json.decodeFromString<List<BookingSummaryDto>>(api.get("/api/bookings/mine", autenticado = true)).map { it.paraModelo() }
 
-    suspend fun cotacaoCancelamento(reservaId: String): RefundQuote =
+    override suspend fun bilhete(reservaId: String): Bilhete =
+        api.json.decodeFromString<TicketDto>(api.get("/api/bookings/$reservaId/ticket", autenticado = true)).paraModelo()
+
+    override suspend fun cotacaoCancelamento(reservaId: String): RefundQuote =
         api.json.decodeFromString<RefundQuote>(api.get("/api/bookings/$reservaId/cancel-quote", autenticado = true))
 
-    suspend fun cancelar(reservaId: String, confirmacao: String): Reserva =
+    override suspend fun cancelar(reservaId: String, confirmacao: String): Reserva =
         api.json.decodeFromString<BookingSummaryDto>(
-            api.post(
-                "/api/bookings/$reservaId/cancel",
-                api.json.encodeToString(ConfirmationRequest(confirmacao)),
-                autenticado = true
-            )
+            api.post("/api/bookings/$reservaId/cancel", api.json.encodeToString(ConfirmationRequest(confirmacao)), autenticado = true)
         ).paraModelo()
 
-    suspend fun remarcar(reservaId: String, novaViagemId: String, assentos: List<Int>, confirmacao: String): Reserva =
+    override suspend fun remarcar(reservaId: String, novaViagemId: String, assentos: List<Int>, confirmacao: String): Reserva =
         api.json.decodeFromString<BookingSummaryDto>(
-            api.post(
-                "/api/bookings/$reservaId/change",
-                api.json.encodeToString(ChangeRequest(novaViagemId, assentos, confirmacao)),
-                autenticado = true
-            )
+            api.post("/api/bookings/$reservaId/change", api.json.encodeToString(ChangeRequest(novaViagemId, assentos, confirmacao)), autenticado = true)
         ).paraModelo()
 }

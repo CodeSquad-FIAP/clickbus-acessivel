@@ -4,8 +4,9 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
-// No emulador, 10.0.2.2 aponta para o host (onde roda a API .NET na porta 5199).
-val apiBaseUrlProp: String = (project.findProperty("apiBaseUrl") as String?) ?: "http://10.0.2.2:5199"
+// Por padrao o aplicativo NAO usa servidor: tudo roda dentro do aparelho (catalogo, compra, voz por regras).
+// Para usar a API .NET (modo online, com fala livre), compile com -PapiBaseUrl=http://<host>:5199.
+val apiBaseUrlProp: String = (project.findProperty("apiBaseUrl") as String?) ?: ""
 
 android {
     namespace = "br.fiap.clickbusacessivel"
@@ -77,6 +78,7 @@ dependencies {
     implementation(libs.ktor.client.content.negotiation)
     implementation(libs.ktor.serialization.kotlinx.json)
     implementation(libs.kotlinx.serialization.json)
+    implementation(libs.zxing.core)
 
     testImplementation(libs.junit)
     testImplementation(libs.ktor.client.mock)

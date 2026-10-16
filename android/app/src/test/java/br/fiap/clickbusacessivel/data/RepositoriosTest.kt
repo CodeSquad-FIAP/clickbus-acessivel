@@ -1,9 +1,9 @@
 package br.fiap.clickbusacessivel.data
 
 import br.fiap.clickbusacessivel.data.remote.ApiClient
-import br.fiap.clickbusacessivel.data.repository.BookingsRepository
-import br.fiap.clickbusacessivel.data.repository.TripsRepository
-import br.fiap.clickbusacessivel.data.repository.VoiceRepository
+import br.fiap.clickbusacessivel.data.repository.BookingsRemotos
+import br.fiap.clickbusacessivel.data.repository.TripsRemotos
+import br.fiap.clickbusacessivel.data.repository.VoiceRemoto
 import br.fiap.clickbusacessivel.domain.ApiException
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -45,7 +45,7 @@ class RepositoriosTest {
          "priceLabel":"R$ 189,90","availableSeats":34,"serviceClass":"Convencional"}]}
         """.trimIndent()
 
-        val (opcoes, aviso) = TripsRepository(api(200, json)).buscar("cidade-sao-paulo", "cidade-rio-de-janeiro", "2026-10-16", 1)
+        val (opcoes, aviso) = TripsRemotos(api(200, json)).buscar("cidade-sao-paulo", "cidade-rio-de-janeiro", "2026-10-16", 1)
 
         assertEquals(1, opcoes.size)
         assertEquals("viagem-1", opcoes.first().id)
@@ -64,7 +64,7 @@ class RepositoriosTest {
 
         val api = api(200, json, capturado)
         api.definirToken("token-de-teste")
-        val reservas = BookingsRepository(api).minhasViagens()
+        val reservas = BookingsRemotos(api).minhasViagens()
 
         assertEquals("Bearer token-de-teste", capturado.get())
         assertEquals(1, reservas.size)
@@ -77,7 +77,7 @@ class RepositoriosTest {
         val api = api(428, json).also { it.definirToken("t") }
 
         val erro = assertThrows(ApiException::class.java) {
-            kotlinx.coroutines.runBlocking { BookingsRepository(api).confirmar("b1", "tá") }
+            kotlinx.coroutines.runBlocking { BookingsRemotos(api).confirmar("b1", "tá") }
         }
         assertTrue(erro.exigeConfirmacao)
         assertTrue(erro.message.contains("sim, confirmo"))
@@ -89,7 +89,7 @@ class RepositoriosTest {
                        "errorMessage":"Para cancelar a viagem eu preciso de um \"sim, confirmo\".","data":null}"""
         val api = api(428, json).also { it.definirToken("t") }
 
-        val resultado = VoiceRepository(api).executarFerramenta("cancel_booking", """{"booking_id":"b1","confirmation":"sim"}""")
+        val resultado = VoiceRemoto(api).executarFerramenta("cancel_booking", """{"booking_id":"b1","confirmation":"sim"}""")
 
         assertFalse(resultado.ok)
         assertEquals("cancel_booking", resultado.nome)
@@ -102,7 +102,7 @@ class RepositoriosTest {
                        "data":{"source":"demonstracao","count":5,"options":[]}}"""
         val api = api(200, json).also { it.definirToken("t") }
 
-        val resultado = VoiceRepository(api).executarFerramenta("search_trips", """{"origin":"a"}""")
+        val resultado = VoiceRemoto(api).executarFerramenta("search_trips", """{"origin":"a"}""")
 
         assertTrue(resultado.ok)
         assertTrue(resultado.dados.contains("\"count\":5"))
@@ -115,7 +115,7 @@ class RepositoriosTest {
                        "disclaimer":"Modo simulado: nenhuma chave está configurada."}"""
         val api = api(200, json).also { it.definirToken("t") }
 
-        val sessao = VoiceRepository(api).criarSessao()
+        val sessao = VoiceRemoto(api).criarSessao()
 
         assertTrue(sessao.simulada)
         assertEquals(null, sessao.chaveEfemera)
@@ -128,7 +128,7 @@ class RepositoriosTest {
         val api = ApiClient(baseUrl = "http://teste.local", motor = motor)
 
         val erro = assertThrows(ApiException::class.java) {
-            kotlinx.coroutines.runBlocking { TripsRepository(api).cidades() }
+            kotlinx.coroutines.runBlocking { TripsRemotos(api).cidades() }
         }
         assertTrue(erro.semConexao)
         assertTrue(erro.message.contains("Sem conexão"))

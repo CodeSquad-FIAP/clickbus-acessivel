@@ -13,44 +13,53 @@ import br.fiap.clickbusacessivel.domain.ApiException
 import br.fiap.clickbusacessivel.domain.model.ResultadoFerramenta
 import br.fiap.clickbusacessivel.domain.model.RespostaInterpretada
 import br.fiap.clickbusacessivel.domain.model.SessaoVoz
+import br.fiap.clickbusacessivel.local.ContextoLocal
+import br.fiap.clickbusacessivel.local.InterpretadorLocal
+import br.fiap.clickbusacessivel.local.MotorLocal
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
 
 /**
- * Voz: cria a sessao (credencial efemera emitida pelo backend) e executa as ferramentas pedidas
- * pela conversa. O aparelho nunca ve a chave permanente da OpenAI.
+ * Voz da conversa. [VoiceRemoto] cria a sessao no servidor (Gemini Live / OpenAI Realtime) e manda os
+ * turnos para la; [VoiceLocal] entende a fala por regras e EXECUTA no proprio aparelho, sem rede.
  */
-class VoiceRepository(private val api: ApiClient) {
+interface VoiceRepository {
+    val json: Json
+    suspend fun criarSessao(): SessaoVoz
+    suspend fun interpretar(texto: String, contexto: String?): RespostaInterpretada
+    suspend fun ouvir(audioWav: ByteArray): String?
+    suspend fun status(): VoiceStatusDto
+    suspend fun enviarSdp(url: String, credencialEfemera: String, sdp: String): String
+    suspend fun executarFerramenta(nome: String, argumentosJson: String): ResultadoFerramenta
+    fun lerEvento(mensagem: String): JsonElement
+    fun escapar(texto: String): String
+}
 
-    val json get() = api.json
+/**
+ * Modo online: a chave permanente nunca vai para o aparelho, so a credencial efemera emitida pelo backend.
+ */
+class VoiceRemoto(private val api: ApiClient) : VoiceRepository {
 
-    suspend fun criarSessao(): SessaoVoz =
-        api.json.decodeFromString<VoiceSessionDto>(api.post("/api/voice/session", "{}", autenticado = true))
-            .paraModelo()
+    override val json get() = api.json
 
-    /**
-     * Um turno da conversa no servidor: e ele que entende o pedido, executa as ferramentas de verdade
-     * (busca, assentos, reserva, compra, bilhete, embarque) e devolve o que falar. Sem chave nenhuma.
-     */
-    suspend fun interpretar(texto: String, contexto: String?): RespostaInterpretada =
-        api.json.decodeFromString<br.fiap.clickbusacessivel.data.remote.dto.InterpretarResponseDto>(
+    override suspend fun criarSessao(): SessaoVoz =
+        api.json.decodeFromString<VoiceSessionDto>(api.post("/api/voice/session", "{}", autenticado = true)).paraModelo()
+
+    override suspend fun interpretar(texto: String, contexto: String?): RespostaInterpretada =
+        api.json.decodeFromString<InterpretarResponseDto>(
             api.post("/api/voice/interpretar", api.json.encodeToString(InterpretarRequest(texto, contexto)), autenticado = true)
         ).paraModelo()
 
-    /** Manda o audio gravado para o servidor transcrever (Whisper gratuito). Null quando nao ha chave. */
-    suspend fun ouvir(audioWav: ByteArray): String? =
+    override suspend fun ouvir(audioWav: ByteArray): String? =
         api.json.decodeFromString<TranscricaoResponseDto>(api.postBytes("/api/voice/ouvir", audioWav)).texto
 
-    /** Como o servidor esta configurado: qual cerebro e se a transcricao gratuita esta ligada. */
-    suspend fun status(): VoiceStatusDto =
+    override suspend fun status(): VoiceStatusDto =
         api.json.decodeFromString<VoiceStatusDto>(api.get("/api/voice/status", autenticado = true))
 
-    suspend fun enviarSdp(url: String, credencialEfemera: String, sdp: String): String =
+    override suspend fun enviarSdp(url: String, credencialEfemera: String, sdp: String): String =
         api.postSdp(url, credencialEfemera, sdp)
 
-    /**
-     * Executa a ferramenta no servidor. Recusa (428 confirmacao obrigatoria, 400 validacao) NAO e
-     * falha de rede: e uma resposta legitima que a conversa deve repetir para a pessoa.
-     */
-    suspend fun executarFerramenta(nome: String, argumentosJson: String): ResultadoFerramenta {
+    override suspend fun executarFerramenta(nome: String, argumentosJson: String): ResultadoFerramenta {
         val corpo = try {
             api.post("/api/voice/tool-calls", api.json.encodeToString(ToolCallRequest(nome, argumentosJson)), autenticado = true)
         } catch (erro: ApiException) {
@@ -69,8 +78,50 @@ class VoiceRepository(private val api: ApiClient) {
         )
     }
 
-    fun lerEvento(mensagem: String) = api.lerJson(mensagem)
+    override fun lerEvento(mensagem: String): JsonElement = api.lerJson(mensagem)
 
-    /** Escapa um JSON para ser embutido como string em outro JSON (saida da ferramenta). */
-    fun escapar(texto: String): String = api.json.encodeToString(kotlinx.serialization.json.JsonElement.serializer(), api.lerJson(texto))
+    override fun escapar(texto: String): String =
+        api.json.encodeToString(JsonElement.serializer(), api.lerJson(texto))
+}
+
+/**
+ * Modo local: a conversa inteira acontece no aparelho. Cada turno executa de verdade sobre o catalogo
+ * interno (busca, assento, compra, bilhete, embarque, remarcacao, cancelamento) — sem servidor,
+ * sem chave e sem internet. A fala e a escuta usam os recursos de voz do proprio Android.
+ */
+class VoiceLocal(private val motor: MotorLocal) : VoiceRepository {
+
+    private val interpretador = InterpretadorLocal(motor)
+
+    override val json: Json = Json { ignoreUnknownKeys = true; explicitNulls = false; isLenient = true; encodeDefaults = true }
+
+    override suspend fun criarSessao(): SessaoVoz = SessaoVoz(
+        modo = "local",
+        simulada = false,
+        chaveEfemera = null,
+        modelo = "regras locais (no aparelho)",
+        voz = "voz do aparelho",
+        instrucoes = "Fale normalmente: buscar viagens, escolher assento, comprar, ver bilhete, embarcar, remarcar ou cancelar.",
+        urlDeChamadas = "",
+        ferramentas = listOf("search_trips", "trip_details", "create_booking", "confirm_booking", "my_bookings", "get_ticket", "boarding_info", "cancel_booking", "change_booking"),
+        aviso = ""
+    )
+
+    override suspend fun interpretar(texto: String, contexto: String?): RespostaInterpretada =
+        interpretador.interpretar(texto, ContextoLocal.ler(contexto))
+
+    override suspend fun ouvir(audioWav: ByteArray): String? = null
+
+    override suspend fun status(): VoiceStatusDto =
+        VoiceStatusDto(mode = "local", simulated = false, cerebro = "regras locais (no aparelho)", transcricao = false)
+
+    override suspend fun enviarSdp(url: String, credencialEfemera: String, sdp: String): String =
+        throw ApiException("Modo local: a conversa não usa chamadas em tempo real.", "regra_local", 400)
+
+    override suspend fun executarFerramenta(nome: String, argumentosJson: String): ResultadoFerramenta =
+        ResultadoFerramenta(nome, false, "Modo local: as ações são executadas no aparelho durante a conversa.", "{}")
+
+    override fun lerEvento(mensagem: String): JsonElement = json.parseToJsonElement(mensagem)
+
+    override fun escapar(texto: String): String = json.encodeToString(JsonElement.serializer(), json.parseToJsonElement(texto))
 }

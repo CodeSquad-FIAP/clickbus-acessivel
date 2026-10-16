@@ -1,0 +1,547 @@
+package br.fiap.clickbusacessivel.local
+
+import br.fiap.clickbusacessivel.domain.ApiException
+import br.fiap.clickbusacessivel.domain.model.RespostaInterpretada
+import java.text.Normalizer
+import java.time.LocalDate
+import kotlin.math.abs
+
+/**
+ * Entende a fala em portugues do Brasil por regras e EXECUTA de verdade sobre o motor local:
+ * busca, assento, compra, bilhete, embarque, remarcacao e cancelamento. E o que faz a conversa
+ * funcionar no aparelho sem servidor, sem chave e sem internet.
+ *
+ * Fala natural e aceita: "quero fazer a compra de uma passagem de Sao Paulo para o Rio amanha",
+ * "quero ir pro Rio saindo de Sao Paulo", "tem onibus de Curitiba pra Floripa?", apelidos (rio, sp,
+ * bh, floripa), numero de passageiros ("2 passagens") e datas faladas (hoje, amanha, dia 20, 20/10).
+ */
+class InterpretadorLocal(private val motor: MotorLocal) {
+
+    private data class Achado(val id: String, val rotulo: String, val nome: String, val posicao: Int)
+
+    private val apelidos = mapOf(
+        "rio" to "Rio de Janeiro", "sp" to "São Paulo", "bh" to "Belo Horizonte",
+        "floripa" to "Florianópolis", "brasilia" to "Brasília", "poa" to "Porto Alegre"
+    )
+
+    private val numerosPorExtenso = mapOf(
+        "um" to 1, "uma" to 1, "dois" to 2, "duas" to 2, "tres" to 3, "quatro" to 4,
+        "cinco" to 5, "seis" to 6, "sete" to 7, "oito" to 8, "nove" to 9, "dez" to 10
+    )
+
+    fun interpretar(fala: String, contexto: ContextoLocal): RespostaInterpretada {
+        val texto = normalizar(fala)
+        if (texto.isBlank()) return resposta("Não ouvi nada. Pode repetir?", "nenhuma", contexto, ok = false)
+
+        // 1) confirmacao (compra, cancelamento ou remarcacao) — sempre pela frase exata
+        if (PoliticaDeConfirmacao.eConfirmacaoExplicita(texto) && contexto.reservaId != null) {
+            return when (contexto.etapa) {
+                "cancelamento" -> cancelarConfirmado(contexto)
+                "remarcacao" -> remarcarConfirmado(contexto)
+                else -> confirmarCompra(contexto)
+            }
+        }
+
+        // 2) assuntos independentes
+        if (contem(texto, "minhas viagens", "meus bilhetes", "minhas passagens", "meus pedidos", "minhas compras"))
+            return minhasViagens(contexto)
+        if (contem(texto, "onde eu embarco", "qual plataforma", "qual portao", "informacao de embarque", "que horas o embarque"))
+            return embarque(contexto)
+        if (contem(texto, "meu bilhete", "mostra o bilhete", "mostrar bilhete", "codigo do bilhete", "quero meu codigo"))
+            return bilhete(contexto)
+        if (contem(texto, "cancelar viagem", "cancelar a viagem", "quero cancelar", "cancela a viagem", "desistir da viagem", "cancelamento"))
+            return iniciarCancelamento(contexto)
+        if (contem(texto, "remarcar", "remarcacao", "mudar a viagem", "trocar a viagem", "outro horario"))
+            return iniciarRemarcacao(texto, contexto)
+        if (contem(texto, "ajuda", "o que voce faz", "como funciona"))
+            return resposta(
+                "Posso buscar viagens, mostrar horários, preços e assentos livres, reservar, comprar, mostrar seu bilhete, " +
+                    "dizer onde você embarca, remarcar e cancelar. Por exemplo: de São Paulo para o Rio amanhã.",
+                "nenhuma", contexto
+            )
+
+        // 3) comprar a viagem JA escolhida (se ainda nao ha viagem, "quero comprar ... de X para Y"
+        //    e uma busca: a frase abaixo continua para o passo de busca)
+        if (contexto.viagemId != null && contem(texto, "quero comprar", "pode comprar", "vou comprar", "fechar a compra",
+                "quero reservar", "pode reservar", "quero essa", "quero esse", "fechar pedido"))
+            return prepararCompra(contexto)
+
+        // 4) assento
+        val numeros = numerosDeAssento(texto)
+        if (contexto.viagemId == null && numeros.isNotEmpty() && contexto.origemId != null) {
+            val escolhida = escolherViagem(texto, contexto, listar = false)
+            val novo = escolhida?.let { ContextoLocal.ler(it.contexto) }
+            if (novo?.viagemId != null) return escolherAssentos(novo, numeros)
+        }
+        if (numeros.isNotEmpty() && contexto.viagemId != null) return escolherAssentos(contexto, numeros)
+        if (contem(texto, "assento", "assentos", "poltrona", "cadeira")) return mostrarAssentos(contexto)
+
+        // 5) escolha entre as opcoes ja encontradas
+        if (contexto.origemId != null && contexto.destinoId != null && pareceEscolha(texto)) {
+            val escolhida = escolherViagem(texto, contexto, listar = false)
+            if (escolhida != null) return escolhida
+        }
+
+        // 6) busca
+        val busca = buscar(texto, contexto)
+        if (busca != null) return busca
+
+        // 7) mais opcoes
+        if (contem(texto, "mais opcoes", "mais horarios", "outros horarios", "tem outro") && contexto.origemId != null) {
+            val lista = escolherViagem(texto, contexto, listar = true)
+            if (lista != null) return lista
+        }
+
+        return resposta("Não entendi o pedido. Você pode dizer: quero ir de São Paulo para o Rio amanhã.", "nenhuma", contexto, ok = false)
+    }
+
+    // ---------------------------------------------------------------- intencoes
+
+    private fun buscar(texto: String, contexto: ContextoLocal): RespostaInterpretada? {
+        val (origem, destino) = acharTrajeto(texto, contexto) ?: return null
+        val data = acharData(texto) ?: LocalDate.now()
+        val passageiros = acharPassageiros(texto) ?: contexto.passageiros.coerceAtLeast(1)
+        val novo = contexto.copy(
+            origemId = origem.id, destinoId = destino.id,
+            data = data.toString(), passageiros = passageiros, viagemId = null, etapa = "busca"
+        )
+
+        val opcoes = motor.buscar(origem.id, destino.id, data, passageiros)
+        if (opcoes.isEmpty())
+            return resposta(
+                "Para ${rotulo(origem)} a ${if (passageiros > 1) "$passageiros passageiros" else "1 passageiro"} em ${diaFalado(data)} eu não encontrei horários. Quer tentar outra data?",
+                "nenhuma", novo, ok = false
+            )
+
+        val primeira = opcoes.minByOrNull { it.partida }!!
+        val maisBarata = opcoes.minByOrNull { it.preco }!!
+        val maisConfortavel = opcoes.maxByOrNull { conforto(it.classe) }!!
+        val fala = buildString {
+            append("Achei ${opcoes.size} opções de ${rotulo(origem)} para ${rotulo(destino)} ${diaFalado(data)}. ")
+            append("A primeira sai ${primeira.partida}, ${primeira.viaacao}, classe ${primeira.classe}, ${primeira.precoLabel}, com ${primeira.assentosLivres} assentos livres. ")
+            if (maisConfortavel.id != maisBarata.id)
+                append("A mais barata é ${maisBarata.partida}, ${maisBarata.precoLabel}; a mais confortável é ${maisConfortavel.partida}, classe ${maisConfortavel.classe}, ${maisConfortavel.precoLabel}. ")
+            append("Qual você quer?")
+        }
+        return resposta(fala, "resultados", novo)
+    }
+
+    private fun escolherViagem(texto: String, contexto: ContextoLocal, listar: Boolean): RespostaInterpretada? {
+        val origemId = contexto.origemId ?: return null
+        val destinoId = contexto.destinoId ?: return null
+        val data = LocalDate.parse(contexto.data ?: LocalDate.now().toString())
+        val opcoes = motor.buscar(origemId, destinoId, data, contexto.passageiros.coerceAtLeast(1)).sortedBy { it.partida }
+        if (opcoes.isEmpty()) return resposta("Não encontrei opções para esse dia.", "nenhuma", contexto, ok = false)
+
+        if (listar) {
+            val lista = opcoes.take(6).joinToString("; ") { "${it.partida} ${it.viaacao} ${it.classe} ${it.precoLabel}" }
+            return resposta("Essas são as opções: $lista. Qual você quer?", "resultados", contexto)
+        }
+
+        val escolhida = acharOpcao(texto, opcoes) ?: return null
+        val novo = contexto.copy(viagemId = escolhida.id, etapa = "assentos")
+        val detalhes = motor.detalhes(escolhida.id)
+        val livres = detalhes?.assentos?.filter { it.disponivel }?.map { it.numero }.orEmpty()
+        return resposta(
+            "Viagem das ${escolhida.partida}, ${escolhida.viaacao}, classe ${escolhida.classe}, ${escolhida.precoLabel}. " +
+                "Tem ${livres.size} assentos livres, por exemplo ${livres.take(5).joinToString(", ")}. Qual assento você quer?",
+            "assentos", novo
+        )
+    }
+
+    private fun mostrarAssentos(contexto: ContextoLocal): RespostaInterpretada {
+        val viagemId = contexto.viagemId
+            ?: return resposta("Primeiro me diga o trajeto e escolha uma viagem, que eu mostro os assentos livres.", "nenhuma", contexto, ok = false)
+        val detalhes = motor.detalhes(viagemId)
+            ?: return resposta("Não encontrei essa viagem.", "nenhuma", contexto, ok = false)
+        val livres = detalhes.assentos.filter { it.disponivel }.map { it.numero }
+        val ocupados = detalhes.assentos.count { !it.disponivel }
+        return resposta(
+            "Tem ${livres.size} assentos livres nesta viagem, entre eles ${livres.take(8).joinToString(", ")}. " +
+                "Ocupados são $ocupados. Qual assento você quer?",
+            "assentos", contexto
+        )
+    }
+
+    private fun escolherAssentos(contexto: ContextoLocal, numeros: List<Int>): RespostaInterpretada {
+        val viagemId = contexto.viagemId!!
+        val detalhes = motor.detalhes(viagemId) ?: return resposta("Não encontrei essa viagem.", "nenhuma", contexto, ok = false)
+        val livres = detalhes.assentos.filter { it.disponivel }.map { it.numero }
+
+        val aceitos = numeros.filter { it in livres }
+        val recusados = numeros.filterNot { it in livres }
+        val novo = contexto.copy(assentos = if (aceitos.isNotEmpty()) aceitos.sorted() else contexto.assentos, etapa = "assentos")
+
+        if (aceitos.isEmpty()) {
+            val sugestao = livres.filter { n -> recusados.any { r -> abs(n - r) <= 2 } }.take(4).ifEmpty { livres.take(4) }
+            val quais = recusados.joinToString(" e ") { "%02d".format(it) }
+            return resposta(
+                "O assento $quais já está ocupado. Perto dali estão livres ${sugestao.joinToString(", ")}. Qual você prefere?",
+                "assentos", novo, ok = false
+            )
+        }
+
+        val total = detalhes.preco * aceitos.size
+        return resposta(
+            "Assento ${aceitos.joinToString(", ")} guardado para você. Total ${FormatoLocal.dinheiro(total)}. Quer que eu prepare a compra?",
+            "assentos", novo
+        )
+    }
+
+    private fun prepararCompra(contexto: ContextoLocal): RespostaInterpretada {
+        val viagemId = contexto.viagemId
+            ?: return resposta("Ainda não escolhemos a viagem. Diga o trajeto e a data, que eu busco as opções.", "nenhuma", contexto, ok = false)
+        val detalhes = motor.detalhes(viagemId)
+            ?: return resposta("Não encontrei essa viagem.", "nenhuma", contexto, ok = false)
+
+        val assentos = contexto.assentos.toMutableList()
+        if (assentos.size < contexto.passageiros.coerceAtLeast(1)) {
+            assentos += detalhes.assentos.filter { it.disponivel }.map { it.numero }
+                .filterNot { it in assentos }
+                .take(contexto.passageiros.coerceAtLeast(1) - assentos.size)
+        }
+
+        return try {
+            val rascunho = motor.criarRascunho(viagemId, assentos, "Viajante")
+            val novo = contexto.copy(reservaId = rascunho.id, assentos = assentos.sorted(), etapa = "confirmacao")
+            resposta(
+                "Resumo: ${rascunho.origem} para ${rascunho.destino}, ${rascunho.partidaLabel}, assento " +
+                    "${assentos.joinToString(", ")}, total ${rascunho.precoLabel}. Para concluir, diga: sim, confirmo.",
+                "nenhuma", novo
+            )
+        } catch (erro: ApiException) {
+            resposta(erro.message ?: "Não consegui preparar a compra.", "nenhuma", contexto, ok = false)
+        }
+    }
+
+    private fun confirmarCompra(contexto: ContextoLocal): RespostaInterpretada {
+        val reservaId = contexto.reservaId ?: return resposta("Não tenho uma compra aberta para confirmar.", "nenhuma", contexto, ok = false)
+        return try {
+            val confirmada = motor.confirmar(reservaId, "sim, confirmo")
+            val bilhete = motor.bilhete(reservaId)
+            val embarque = motor.embarque(confirmada.viagemId)
+            val fala = buildString {
+                append("Compra confirmada. ")
+                bilhete?.let { append("Seu código é ${soletrar(it.codigo)}. ") }
+                embarque?.let { append("O embarque é na ${it.plataforma}, ${it.portao}, começando às ${it.inicioEmbarque.substringAfter("às ")}. ") }
+                append("Leve um documento com foto.")
+            }
+            resposta(fala, "bilhete", contexto.copy(etapa = "comprado", viagemId = confirmada.viagemId))
+        } catch (erro: ApiException) {
+            resposta(erro.message ?: "Não consegui confirmar agora.", "nenhuma", contexto, ok = false)
+        }
+    }
+
+    private fun iniciarCancelamento(contexto: ContextoLocal): RespostaInterpretada {
+        val reservaId = contexto.reservaId ?: motor.minhas().firstOrNull { it.status == "Confirmed" }?.id
+            ?: return resposta("Não encontrei nenhuma viagem confirmada para cancelar.", "nenhuma", contexto, ok = false)
+        val cotacao = runCatching { motor.cotacao(reservaId) }.getOrNull()
+            ?: return resposta("Não encontrei essa reserva.", "nenhuma", contexto, ok = false)
+        return resposta(
+            "Certo. Para cancelar a viagem (taxa de ${cotacao.taxaLabel}, reembolso de ${cotacao.reembolsoLabel}) " +
+                "eu preciso de um \"sim, confirmo\". Pode confirmar?",
+            "nenhuma", contexto.copy(reservaId = reservaId, etapa = "cancelamento"), ok = false
+        )
+    }
+
+    private fun cancelarConfirmado(contexto: ContextoLocal): RespostaInterpretada {
+        val reservaId = contexto.reservaId!!
+        return try {
+            val cancelada = motor.cancelar(reservaId, "sim, confirmo")
+            resposta("Cancelamento feito. ${cancelada.statusLabel}. ${cancelada.proximoPasso}",
+                "viagens", contexto.copy(etapa = "cancelado", viagemId = null, assentos = emptyList()))
+        } catch (erro: ApiException) {
+            resposta(erro.message ?: "Não consegui cancelar agora.", "nenhuma", contexto, ok = false)
+        }
+    }
+
+    private fun iniciarRemarcacao(texto: String, contexto: ContextoLocal): RespostaInterpretada {
+        val viagemId = contexto.viagemId
+            ?: return resposta("Me diga antes qual viagem você quer mudar.", "nenhuma", contexto, ok = false)
+        val dados = motor.dadosDaViagem(viagemId)
+            ?: return resposta("Não encontrei essa viagem.", "nenhuma", contexto, ok = false)
+        val reserva = contexto.reservaId ?: motor.minhas().firstOrNull { it.viagemId == viagemId && it.status == "Confirmed" }?.id
+
+        val opcoes = motor.buscar(dados.origemId, dados.destinoId, dados.data, 1)
+        val horario = acharHora(texto)
+        val nova = horario?.let { (hora, minuto) ->
+            opcoes.firstOrNull { it.partida.startsWith("%02d:%02d".format(hora, minuto)) }
+                ?: opcoes.firstOrNull { it.partida.startsWith("%02d:".format(hora)) }
+        }
+        if (nova == null)
+            return resposta(
+                "Para remarcar, me diga o novo horário. Hoje eu tenho: " +
+                    opcoes.take(6).joinToString("; ") { "${it.partida} ${it.viaacao} ${it.precoLabel}" },
+                "resultados", contexto
+            )
+
+        val detalhesNova = motor.detalhes(nova.id) ?: return resposta("Não encontrei essa viagem.", "nenhuma", contexto, ok = false)
+        val livre = detalhesNova.assentos.firstOrNull { it.disponivel }?.numero
+            ?: return resposta("A nova viagem está sem assento livre.", "nenhuma", contexto, ok = false)
+        val reservaId = reserva ?: return resposta("Não encontrei a reserva dessa viagem para remarcar.", "nenhuma", contexto, ok = false)
+
+        val diferenca = nova.preco - dados.preco
+        val dinheiro = when {
+            diferenca > 0 -> "custo adicional de ${FormatoLocal.dinheiro(diferenca)}"
+            diferenca < 0 -> "crédito de ${FormatoLocal.dinheiro(abs(diferenca))}"
+            else -> "sem diferença de preço"
+        }
+        return resposta(
+            "Trocar para ${nova.partida}, ${nova.viaacao}, classe ${nova.classe}, assento $livre: $dinheiro. " +
+                "Diga \"sim, confirmo\" para eu concluir.",
+            "assentos", contexto.copy(reservaId = reservaId, viagemId = nova.id, assentos = listOf(livre), etapa = "remarcacao"), ok = false
+        )
+    }
+
+    private fun remarcarConfirmado(contexto: ContextoLocal): RespostaInterpretada {
+        val reservaId = contexto.reservaId ?: return resposta("Não tenho uma remarcação aberta.", "nenhuma", contexto, ok = false)
+        val viagemId = contexto.viagemId ?: return resposta("Não tenho a nova viagem definida.", "nenhuma", contexto, ok = false)
+        return try {
+            val remarcada = motor.remarcar(reservaId, viagemId, contexto.assentos, "sim, confirmo")
+            resposta("Remarcado. ${remarcada.partidaLabel}, assento ${remarcada.assentos.joinToString(", ")}. ${remarcada.proximoPasso}",
+                "bilhete", contexto.copy(etapa = "comprado", viagemId = remarcada.viagemId))
+        } catch (erro: ApiException) {
+            resposta(erro.message ?: "Não consegui remarcar agora.", "nenhuma", contexto, ok = false)
+        }
+    }
+
+    private fun minhasViagens(contexto: ContextoLocal): RespostaInterpretada {
+        val minhas = motor.minhas()
+        if (minhas.isEmpty()) return resposta("Você ainda não tem viagens compradas. Quer que eu busque uma?", "viagens", contexto)
+        val primeira = minhas.first()
+        return resposta(
+            "Você tem ${minhas.size} viagem${if (minhas.size > 1) "s" else ""}. A primeira é ${primeira.origem} para ${primeira.destino}, " +
+                "${primeira.partidaLabel}, ${primeira.statusLabel}. Quer o bilhete ou o embarque?",
+            "viagens", contexto.copy(reservaId = primeira.id, viagemId = primeira.viagemId)
+        )
+    }
+
+    private fun bilhete(contexto: ContextoLocal): RespostaInterpretada {
+        val reservaId = contexto.reservaId ?: motor.minhas().firstOrNull()?.id
+            ?: return resposta("Você ainda não tem bilhete. Quer que eu busque uma viagem?", "nenhuma", contexto, ok = false)
+        val bilhete = motor.bilhete(reservaId)
+            ?: return resposta("Esse bilhete ainda não existe (a compra não foi concluída).", "nenhuma", contexto, ok = false)
+        return resposta(
+            "Seu bilhete é ${bilhete.trajeto}, assento ${bilhete.assentos.joinToString(", ")}. O código é ${soletrar(bilhete.codigo)}. ${bilhete.dicaEmbarque}",
+            "bilhete", contexto.copy(reservaId = reservaId)
+        )
+    }
+
+    private fun embarque(contexto: ContextoLocal): RespostaInterpretada {
+        val viagemId = contexto.viagemId ?: motor.minhas().firstOrNull()?.viagemId
+            ?: return resposta("Ainda não tenho uma viagem sua para informar o embarque.", "nenhuma", contexto, ok = false)
+        val embarque = motor.embarque(viagemId)
+            ?: return resposta("Não encontrei informação de embarque para essa viagem.", "nenhuma", contexto, ok = false)
+        return resposta(
+            "${embarque.situacao}. ${embarque.plataforma}, ${embarque.portao}, a partir das ${embarque.inicioEmbarque.substringAfter("às ")}.",
+            "bilhete", contexto.copy(viagemId = viagemId)
+        )
+    }
+
+    // ---------------------------------------------------------------- leitura do texto
+
+    private fun acharTrajeto(texto: String, contexto: ContextoLocal): Pair<Achado, Achado>? {
+        val achados = acharCidades(texto)
+        var origemMarcada: Achado? = null
+        var destinoMarcado: Achado? = null
+        for (achado in achados) {
+            val antes = texto.substring(maxOf(0, achado.posicao - 24), achado.posicao).trimEnd()
+            if (origemMarcada == null && Regex("(saindo de|partindo de|sair de|de)(\\s+(o|a|os|as))?$").containsMatchIn(antes))
+                origemMarcada = achado
+            if (destinoMarcado == null && Regex("(para|ate|pra|pro)(\\s+(o|a|os|as))?$").containsMatchIn(antes))
+                destinoMarcado = achado
+        }
+        if (origemMarcada != null && destinoMarcado != null && origemMarcada.id != destinoMarcado.id)
+            return origemMarcada to destinoMarcado
+
+        if (achados.size >= 2) return achados[0] to achados[1]
+        if (achados.size == 1) {
+            val unica = achados[0]
+            val origemAnterior = contexto.origemId?.let { id -> cidadesPorId[id] }?.let { comoAchado(it) }
+            val destinoAnterior = contexto.destinoId?.let { id -> cidadesPorId[id] }?.let { comoAchado(it) }
+            if (origemAnterior != null && origemAnterior.id != unica.id && contem(texto, "para", "ate", "pra", "pro", "destino"))
+                return origemAnterior to unica
+            if (contem(texto, "saindo de", "partindo de", "sair de", "de ") && destinoAnterior != null)
+                return unica to destinoAnterior
+            if (origemAnterior != null && origemAnterior.id != unica.id) return origemAnterior to unica
+        }
+        return null
+    }
+
+    private fun acharCidades(texto: String): List<Achado> {
+        val achados = ArrayList<Achado>()
+        for (cidade in cidadesPorId.values) {
+            val nome = normalizar(cidade.rotulo.substringBefore("/"))
+            val posicao = texto.indexOf(nome).takeIf { it >= 0 } ?: posicaoDaPalavra(texto, nome) ?: continue
+            achados.add(Achado(cidade.id, cidade.rotulo, cidade.nome, posicao))
+        }
+        for ((apelido, nomeCompleto) in apelidos) {
+            val posicao = posicaoDaPalavra(texto, apelido) ?: continue
+            val cidade = cidadesPorId[apelidos.getValue(apelido)]
+                ?: cidadesPorId.values.firstOrNull { it.nome == nomeCompleto }
+            if (cidade != null) achados.add(Achado(cidade.id, cidade.rotulo, cidade.nome, posicao))
+        }
+        return achados.distinctBy { it.id }
+            .sortedWith(compareBy({ it.posicao }, { -popularidade(it.nome) }))
+    }
+
+    private fun posicaoDaPalavra(texto: String, termo: String): Int? {
+        if (termo.isBlank()) return null
+        val palavras = texto.split(" ").filter { it.isNotBlank() }
+        var inicio = 0
+        for (palavra in palavras) {
+            if (palavra == termo) return inicio
+            inicio += palavra.length + 1
+        }
+        if (termo.length >= 3) {
+            for (palavra in palavras) if (palavra.startsWith(termo)) return texto.indexOf(palavra)
+            val indice = texto.indexOf("$termo ")
+            if (indice >= 0) return indice
+        }
+        return null
+    }
+
+    private fun popularidade(nome: String): Int = when (nome) {
+        "São Paulo" -> 100; "Rio de Janeiro" -> 95; "Belo Horizonte" -> 90; "Brasília" -> 85
+        "Salvador" -> 80; "Curitiba" -> 78; "Recife" -> 76; "Fortaleza" -> 74; "Porto Alegre" -> 72
+        "Florianópolis" -> 70; "Campinas" -> 68; "Goiânia" -> 60; "Vitória" -> 58
+        else -> 20
+    }
+
+    private val cidadesPorId: Map<String, CatalogoLocal.CidadeLocal> by lazy {
+        CatalogoLocal.cidades.values.distinctBy { it.id }.associateBy { it.id }
+    }
+
+    private fun comoAchado(cidade: CatalogoLocal.CidadeLocal) = Achado(cidade.id, cidade.rotulo, cidade.nome, 0)
+
+    private fun acharData(texto: String): LocalDate? {
+        if (contem(texto, "depois de amanha")) return LocalDate.now().plusDays(2)
+        if (contem(texto, "amanha")) return LocalDate.now().plusDays(1)
+        if (contem(texto, "hoje", "hoje mesmo", "daqui a pouco")) return LocalDate.now()
+
+        Regex("(\\d{1,2})\\s*(/|de|\\s)\\s*(\\d{1,2})(\\s*(/|de|\\s)\\s*(\\d{4}))?").find(texto)?.let { m ->
+            val dia = m.groupValues[1].toIntOrNull()
+            val mes = m.groupValues[3].toIntOrNull()
+            val ano = m.groupValues[6].toIntOrNull() ?: LocalDate.now().year
+            if (dia != null && mes != null && dia in 1..31 && mes in 1..12) {
+                var candidata = LocalDate.of(ano, mes, minOf(dia, java.time.YearMonth.of(ano, mes).lengthOfMonth()))
+                if (candidata.isBefore(LocalDate.now())) candidata = candidata.plusYears(1)
+                return candidata
+            }
+        }
+        Regex("\\bdia\\s+(\\d{1,2})\\b").find(texto)?.let { m ->
+            m.groupValues[1].toIntOrNull()?.let { dia ->
+                var candidata = LocalDate.of(LocalDate.now().year, LocalDate.now().monthValue,
+                    minOf(dia, java.time.YearMonth.of(LocalDate.now().year, LocalDate.now().monthValue).lengthOfMonth()))
+                if (candidata.isBefore(LocalDate.now())) candidata = candidata.plusMonths(1)
+                return candidata
+            }
+        }
+        return null
+    }
+
+    private fun acharPassageiros(texto: String): Int? {
+        val m = Regex("(\\d{1,2}|${numerosPorExtenso.keys.joinToString("|")})\\s*(pessoas|passageiros|passagens|assentos|bilhetes)").find(texto) ?: return null
+        val valor = m.groupValues[1]
+        return valor.toIntOrNull()?.coerceIn(1, 10) ?: numerosPorExtenso[valor]
+    }
+
+    private fun numerosDeAssento(texto: String): List<Int> {
+        val numeros = ArrayList<Int>()
+        Regex("(assento|assentos|poltrona|cadeira)\\s+(\\d{1,2})").findAll(texto).forEach { m ->
+            m.groupValues[2].toIntOrNull()?.let { if (it in 1..44) numeros.add(it) }
+        }
+        return numeros.distinct()
+    }
+
+    private fun acharHora(texto: String): Pair<Int, Int>? {
+        Regex("\\b([01]?\\d|2[0-3])\\s*(:|h|hora)?\\s*([0-5]\\d)\\b").find(texto)?.let { m ->
+            m.groupValues[1].toIntOrNull()?.let { hora -> m.groupValues[3].toIntOrNull()?.let { return hora to it } }
+        }
+        Regex("\\b(?:as|a|das)\\s+([01]?\\d|2[0-3])\\b").find(texto)?.let { m ->
+            m.groupValues[1].toIntOrNull()?.let { return it to 0 }
+        }
+        return null
+    }
+
+    private fun acharOpcao(texto: String, opcoes: List<br.fiap.clickbusacessivel.domain.model.ViagemOpcao>): br.fiap.clickbusacessivel.domain.model.ViagemOpcao? {
+        if (contem(texto, "mais barata", "mais barato")) return opcoes.minByOrNull { it.preco }
+        if (contem(texto, "mais confortavel", "melhor")) return opcoes.maxByOrNull { conforto(it.classe) }
+        if (contem(texto, "primeira", "primeiro")) return opcoes.firstOrNull()
+        if (contem(texto, "ultima", "ultimo")) return opcoes.lastOrNull()
+
+        acharHora(texto)?.let { (hora, minuto) ->
+            opcoes.firstOrNull { it.partida == "%02d:%02d".format(hora, minuto) }?.let { return it }
+            opcoes.firstOrNull { it.partida.startsWith("%02d:".format(hora)) }?.let { return it }
+        }
+        for (classe in listOf("Cama", "Leito", "Semi-leito", "Executivo", "Convencional"))
+            if (texto.contains(normalizar(classe))) return opcoes.firstOrNull { it.classe == classe }
+        return null
+    }
+
+    private fun pareceEscolha(texto: String): Boolean =
+        contem(texto, "primeira", "primeiro", "mais barata", "mais barato", "mais confortavel", "melhor", "ultima",
+            "leito", "cama", "executivo", "semi leito", "convencional", "quero a das", "pega a das", "a das") || acharHora(texto) != null
+
+    private fun conforto(classe: String): Int = when (classe) {
+        "Cama" -> 5; "Leito" -> 4; "Semi-leito" -> 3; "Executivo" -> 2; else -> 1
+    }
+
+    private fun rotulo(cidade: Achado): String = cidade.rotulo
+
+    private fun diaFalado(data: LocalDate): String = when (data) {
+        LocalDate.now() -> "hoje"
+        LocalDate.now().plusDays(1) -> "amanhã"
+        LocalDate.now().plusDays(2) -> "depois de amanhã"
+        else -> "dia ${"%02d/%02d".format(data.dayOfMonth, data.monthValue)}"
+    }
+
+    private fun soletrar(codigo: String): String = codigo.toCharArray().joinToString(" ")
+
+    private fun contem(texto: String, vararg termos: String): Boolean = termos.any { texto.contains(it) }
+
+    private fun resposta(fala: String, acao: String, contexto: ContextoLocal, ok: Boolean = true): RespostaInterpretada =
+        RespostaInterpretada(
+            fala = fala, acao = acao, ok = ok, contexto = contexto.serializar(),
+            origemId = contexto.origemId, destinoId = contexto.destinoId, data = contexto.data,
+            passageiros = contexto.passageiros, viagemId = contexto.viagemId, reservaId = contexto.reservaId,
+            assentos = contexto.assentos
+        )
+
+    companion object {
+        fun normalizar(texto: String): String {
+            val semAcento = Normalizer.normalize(texto.lowercase(), Normalizer.Form.NFD)
+                .filter { it.code < 128 && (it.isLetterOrDigit() || it == ' ') }
+            return semAcento.split(' ').filter { it.isNotBlank() }.joinToString(" ")
+        }
+    }
+}
+
+/** Memoria curta da conversa (o que ja foi dito), guardada como texto simples no proprio app. */
+data class ContextoLocal(
+    val origemId: String? = null,
+    val destinoId: String? = null,
+    val data: String? = null,
+    val passageiros: Int = 1,
+    val viagemId: String? = null,
+    val reservaId: String? = null,
+    val assentos: List<Int> = emptyList(),
+    val etapa: String? = null
+) {
+    fun serializar(): String = listOf(origemId, destinoId, data, passageiros, viagemId, reservaId, assentos.joinToString("-"), etapa).joinToString("|")
+
+    companion object {
+        fun ler(texto: String?): ContextoLocal {
+            if (texto.isNullOrBlank()) return ContextoLocal()
+            val partes = texto.split("|")
+            fun valor(i: Int): String? = partes.getOrNull(i)?.takeIf { it.isNotBlank() && it != "null" }
+            return ContextoLocal(
+                origemId = valor(0), destinoId = valor(1), data = valor(2),
+                passageiros = valor(3)?.toIntOrNull() ?: 1,
+                viagemId = valor(4), reservaId = valor(5),
+                assentos = valor(6)?.split("-")?.mapNotNull { it.toIntOrNull() } ?: emptyList(),
+                etapa = valor(7)
+            )
+        }
+    }
+}

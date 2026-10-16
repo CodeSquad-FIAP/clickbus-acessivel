@@ -1,12 +1,24 @@
 package br.fiap.clickbusacessivel.data
 
 import android.content.Context
+import br.fiap.clickbusacessivel.core.config.AppConfig
+import br.fiap.clickbusacessivel.data.local.ArmazemEmArquivo
+import br.fiap.clickbusacessivel.data.local.QrComZxing
 import br.fiap.clickbusacessivel.data.remote.ApiClient
+import br.fiap.clickbusacessivel.data.repository.AuthLocais
+import br.fiap.clickbusacessivel.data.repository.AuthRemotos
 import br.fiap.clickbusacessivel.data.repository.AuthRepository
+import br.fiap.clickbusacessivel.data.repository.BookingsLocais
+import br.fiap.clickbusacessivel.data.repository.BookingsRemotos
 import br.fiap.clickbusacessivel.data.repository.BookingsRepository
+import br.fiap.clickbusacessivel.data.repository.TripsLocais
+import br.fiap.clickbusacessivel.data.repository.TripsRemotos
 import br.fiap.clickbusacessivel.data.repository.TripsRepository
+import br.fiap.clickbusacessivel.data.repository.VoiceLocal
+import br.fiap.clickbusacessivel.data.repository.VoiceRemoto
 import br.fiap.clickbusacessivel.data.repository.VoiceRepository
 import br.fiap.clickbusacessivel.domain.model.SessaoVoz
+import br.fiap.clickbusacessivel.local.MotorLocal
 import br.fiap.clickbusacessivel.voice.GeminiVoiceClient
 import br.fiap.clickbusacessivel.voice.GravadorDeVoz
 import br.fiap.clickbusacessivel.voice.LocalVoiceEngine
@@ -16,9 +28,11 @@ import br.fiap.clickbusacessivel.voice.VoiceController
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import java.io.File
 
 /**
- * Montagem unica das dependencias (mesmo papel do container de Injecao de Dependencia do backend).
+ * Montagem unica das dependencias. Sem `-PapiBaseUrl=...` no build o aplicativo roda em MODO LOCAL:
+ * catalogo, regras de compra, bilhete (QR) e a conversa por voz ficam no aparelho, sem servidor.
  */
 object ServiceLocator {
 
@@ -31,29 +45,48 @@ object ServiceLocator {
     lateinit var voiceRepo: VoiceRepository private set
     lateinit var voice: VoiceController private set
 
+    /** true = tudo no aparelho (padrao); false = API .NET configurada no build. */
+    var modoLocal: Boolean = true
+        private set
+
     private var realtime: MotorDeVozTempoReal? = null
     private var gemini: MotorDeVozTempoReal? = null
     private var local: LocalVoiceEngine? = null
     private var gravador: GravadorDeVoz? = null
 
     fun init(context: Context) {
-        if (::api.isInitialized) return
+        if (::trips.isInitialized) return
         val app = context.applicationContext
+        AppConfig.init(app)   // idempotente
+
         api = ApiClient()
-        trips = TripsRepository(api)
-        auth = AuthRepository(api)
-        bookings = BookingsRepository(api)
-        voiceRepo = VoiceRepository(api)
-        realtime = RealtimeVoiceClient(app, voiceRepo, escopo)   // OpenAI Realtime (WebRTC, pago)
-        gemini = GeminiVoiceClient(app, voiceRepo, escopo)       // Gemini Live (WebSocket, gratuito)
+        voice = VoiceController(escopo)
         local = LocalVoiceEngine(app)
         gravador = GravadorDeVoz(app)
-        voice = VoiceController(escopo)
+        modoLocal = !AppConfig.modoOnline
+
+        if (AppConfig.modoOnline) {
+            trips = TripsRemotos(api)
+            auth = AuthRemotos(api)
+            bookings = BookingsRemotos(api)
+            voiceRepo = VoiceRemoto(api)
+            realtime = RealtimeVoiceClient(app, voiceRepo, escopo)
+            gemini = GeminiVoiceClient(app, voiceRepo, escopo)
+        } else {
+            val motor = MotorLocal(
+                armazem = ArmazemEmArquivo(File(app.filesDir, "reservas.json")),
+                gerarQr = QrComZxing()
+            )
+            trips = TripsLocais(motor)
+            auth = AuthLocais(app)
+            bookings = BookingsLocais(motor)
+            voiceRepo = VoiceLocal(motor)
+        }
     }
 
     /**
-     * Define o modo de voz com base na sessao devolvida pelo backend: Gemini Live quando a sessao
-     * vem do provedor gratuito, OpenAI Realtime quando vier da Realtime API, voz do aparelho sem chave.
+     * Define o modo de voz. No modo local a conversa e por regras no proprio aparelho; no modo online
+     * usa a sessao devolvida pelo backend (Gemini Live gratuito, OpenAI Realtime pago ou regras).
      */
     fun configurarVoz(sessao: SessaoVoz, transcricaoNoServidor: Boolean = false) {
         val motorTempoReal = if (sessao.modo.contains("gemini", ignoreCase = true)) gemini else realtime

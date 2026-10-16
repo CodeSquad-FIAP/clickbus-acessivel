@@ -1,0 +1,176 @@
+package br.fiap.clickbusacessivel
+
+import br.fiap.clickbusacessivel.local.ArmazemDeReservas
+import br.fiap.clickbusacessivel.local.ContextoLocal
+import br.fiap.clickbusacessivel.local.GeradorDeQr
+import br.fiap.clickbusacessivel.local.InterpretadorLocal
+import br.fiap.clickbusacessivel.local.MotorLocal
+import br.fiap.clickbusacessivel.local.ReservaLocal
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * A conversa tem que funcionar SEM servidor: estas frases sao exatamente as que a usuaria falou,
+ * e cada resposta precisa executar de verdade no catalogo que vive dentro do aparelho.
+ */
+class InterpretadorLocalTest {
+
+    private class Memoria : ArmazemDeReservas {
+        private var reservas: List<ReservaLocal> = emptyList()
+        override fun ler() = reservas
+        override fun salvar(reservas: List<ReservaLocal>) { this.reservas = reservas }
+    }
+
+    private val motor = MotorLocal(Memoria(), GeradorDeQr { "data:image/png;base64,x" })
+    private val voz = InterpretadorLocal(motor)
+
+    private fun falar(texto: String, contexto: ContextoLocal = ContextoLocal()) = voz.interpretar(texto, contexto)
+
+    /** Primeiro assento realmente livre da viagem escolhida. */
+    private fun assentoLivre(contexto: ContextoLocal): Int {
+        val viagemId = contexto.viagemId!!
+        return motor.detalhes(viagemId)!!.assentos.first { it.disponivel }.numero
+    }
+
+    @Test fun `pedido completo de compra encontra viagens reais e pergunta qual`() {
+        val r = falar("quero fazer a compra de uma passagem de São Paulo para o Rio amanhã")
+        assertTrue(r.ok)
+        assertEquals("resultados", r.acao)
+        assertTrue(r.fala.contains("6 opções"))
+        assertTrue(r.fala.contains("assentos livres"))
+        assertTrue(r.fala.contains("R$"))
+        assertTrue(r.fala.contains("Qual você quer"))
+        assertEquals("cidade-sao-paulo", r.origemId)
+        assertEquals("cidade-rio-de-janeiro", r.destinoId)
+    }
+
+    @Test fun `frase com o emissor no fim tambem entende o trajeto`() {
+        val r = falar("quero ir pro Rio saindo de São Paulo amanhã")
+        assertEquals("cidade-sao-paulo", r.origemId)
+        assertEquals("cidade-rio-de-janeiro", r.destinoId)
+        assertEquals("resultados", r.acao)
+    }
+
+    @Test fun `pergunta simples de onibus responde com opcoes`() {
+        val r = falar("tem ônibus de Curitiba pra Floripa amanhã?")
+        assertEquals("cidade-curitiba", r.origemId)
+        assertEquals("cidade-florianopolis", r.destinoId)
+        assertTrue(r.fala.contains("opções"))
+    }
+
+    @Test fun `apelido e quantidade de passageiros sao entendidos`() {
+        val r = falar("quero 2 passagens de São Paulo para Salvador amanhã")
+        assertEquals(2, r.passageiros)
+        assertEquals("cidade-salvador", r.destinoId)
+        assertTrue(r.ok)
+    }
+
+    @Test fun `conversa completa ate o bilhete, so com a voz`() {
+        // 1. busca
+        val busca = falar("quero fazer a compra de uma passagem de São Paulo para o Rio amanhã")
+        var contexto = ContextoLocal.ler(busca.contexto)
+
+        // 2. escolhe a primeira
+        val escolha = falar("quero a primeira", contexto)
+        assertEquals("assentos", escolha.acao)
+        contexto = ContextoLocal.ler(escolha.contexto)
+        assertNotNull(contexto.viagemId)
+        assertTrue(escolha.fala.contains("assentos livres"))
+
+        // 3. escolhe um assento que esta realmente livre
+        val assento = falar("assento ${assentoLivre(contexto)}", contexto)
+        contexto = ContextoLocal.ler(assento.contexto)
+        assertTrue(assento.fala.contains("guardado para você"))
+
+        // 4. pede a compra
+        val compra = falar("quero comprar", contexto)
+        contexto = ContextoLocal.ler(compra.contexto)
+        assertNotNull(contexto.reservaId)
+        assertTrue(compra.fala.contains("sim, confirmo"))
+
+        // 5. "sim" solto NAO compra
+        val generico = falar("sim", contexto)
+        assertFalse(generico.ok)
+        assertEquals("Rascunho: ainda não comprado", motor.minhas().first().statusLabel)
+
+        // 6. frase exata compra e mostra codigo + embarque
+        val confirma = falar("sim, confirmo", contexto)
+        assertTrue(confirma.ok)
+        assertEquals("Compra confirmada", motor.minhas().first().statusLabel)
+        assertTrue(confirma.fala.contains("Seu código é"))
+        assertTrue(confirma.fala.contains("Plataforma"))
+        assertTrue(confirma.fala.contains("documento com foto"))
+    }
+
+    @Test fun `assento ocupado e recusado com sugestao, sem perder a viagem escolhida`() {
+        val busca = falar("quero uma passagem de São Paulo para o Rio amanhã")
+        val contexto = ContextoLocal.ler(falar("quero a primeira", ContextoLocal.ler(busca.contexto)).contexto)
+        val ocupado = (1..44).first { !br.fiap.clickbusacessivel.local.CatalogoLocal.assentoLivre(contexto.viagemId!!, it) }
+
+        val r = falar("assento $ocupado", contexto)
+        assertFalse(r.ok)
+        assertTrue(r.fala.contains("já está ocupado"))
+        assertTrue(r.fala.contains("livres"))
+        assertEquals(contexto.viagemId, ContextoLocal.ler(r.contexto).viagemId)
+    }
+
+    @Test fun `perguntas de apoio funcionam sem contexto`() {
+        assertTrue(falar("minhas viagens").fala.contains("ainda não tem viagens"))
+        assertTrue(falar("onde eu embarco").fala.contains("não tenho"))
+        assertTrue(falar("o que você faz").fala.contains("Posso buscar viagens"))
+    }
+
+    @Test fun `depois de comprar, bilhete e embarque sao respondidos`() {
+        val busca = falar("quero uma passagem de São Paulo para o Rio amanhã")
+        var contexto = ContextoLocal.ler(falar("quero a primeira", ContextoLocal.ler(busca.contexto)).contexto)
+        contexto = ContextoLocal.ler(falar("assento ${assentoLivre(contexto)}", contexto).contexto)
+        contexto = ContextoLocal.ler(falar("quero comprar", contexto).contexto)
+        contexto = ContextoLocal.ler(falar("sim, confirmo", contexto).contexto)
+
+        val bilhete = falar("qual é o meu bilhete", contexto)
+        assertTrue(bilhete.fala.contains("Seu bilhete é"))
+        assertTrue(bilhete.fala.replace(" ", "").contains("CB"))   // o codigo e soletrado
+
+        val embarque = falar("onde eu embarco", contexto)
+        assertTrue(embarque.fala.contains("Plataforma"))
+        assertTrue(embarque.fala.contains("Portão"))
+
+        assertTrue(falar("minhas viagens", contexto).fala.contains("Você tem 1 viagem"))
+    }
+
+    @Test fun `pedir para comprar informando o trajeto faz a busca primeiro`() {
+        // frase que apareceu na tela do celular: ainda nao havia viagem escolhida
+        val r = falar("quero comprar passagem de ônibus de São Paulo para o Rio de Janeiro")
+        assertEquals("resultados", r.acao)
+        assertTrue(r.ok)
+        assertTrue(r.fala.contains("opções"))
+        assertEquals("cidade-sao-paulo", r.origemId)
+        assertEquals("cidade-rio-de-janeiro", r.destinoId)
+    }
+
+    @Test fun `frase sem sentido orienta sem quebrar`() {
+        val r = falar("bom dia tudo bem")
+        assertFalse(r.ok)
+        assertTrue(r.fala.contains("Não entendi"))
+    }
+
+    @Test fun `cancelamento por voz pede confirmacao e faz a cotacao`() {
+        val busca = falar("quero uma passagem de São Paulo para o Rio depois de amanhã")
+        var contexto = ContextoLocal.ler(falar("quero a primeira", ContextoLocal.ler(busca.contexto)).contexto)
+        contexto = ContextoLocal.ler(falar("assento ${assentoLivre(contexto)}", contexto).contexto)
+        contexto = ContextoLocal.ler(falar("quero comprar", contexto).contexto)
+        contexto = ContextoLocal.ler(falar("sim, confirmo", contexto).contexto)
+
+        val pedido = falar("quero cancelar a viagem", contexto)
+        assertTrue(pedido.fala.contains("reembolso"))
+        assertFalse(pedido.ok)   // ainda nao cancelou
+        contexto = ContextoLocal.ler(pedido.contexto)
+
+        val feito = falar("sim, confirmo", contexto)
+        assertTrue(feito.fala.contains("Cancelamento feito"))
+        assertEquals("Cancelada", motor.minhas().first().statusLabel)
+    }
+}
