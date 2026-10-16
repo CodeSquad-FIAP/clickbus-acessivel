@@ -249,6 +249,67 @@ class InterpretadorLocalTest {
         assertTrue(lista.fala.contains("${livres.size} assentos livres"))
     }
 
+    @Test fun `escolher a viagem funciona, com e sem dizer qual`() {
+        val busca = falar("quero uma passagem de São Paulo para o Rio amanhã")
+        val contexto = ContextoLocal.ler(busca.contexto)
+
+        // sem dizer qual: le as opcoes que estao na tela
+        val semQual = falar("quero escolher a viagem", contexto)
+        assertEquals("resultados", semQual.acao)
+        assertTrue(semQual.fala.contains("opções na tela"))
+        assertTrue(semQual.fala.contains("Qual delas"))
+
+        // dizendo qual: escolhe de verdade e vai para os assentos
+        val primeira = falar("escolhe a primeira", contexto)
+        assertEquals("assentos", primeira.acao)
+        assertTrue(primeira.fala.contains("Viagem das"))
+        assertTrue(primeira.fala.contains("assentos livres"))
+    }
+
+    @Test fun `ordinais e numero da opcao escolhem a viagem certa`() {
+        val busca = falar("quero uma passagem de São Paulo para o Rio amanhã")
+        val contexto = ContextoLocal.ler(busca.contexto)
+        val naTela = br.fiap.clickbusacessivel.local.FiltrosDeBusca().aplicar(
+            motor.buscar("cidade-sao-paulo", "cidade-rio-de-janeiro", java.time.LocalDate.now().plusDays(1), 1)
+        )
+
+        val segunda = falar("quero a segunda", contexto)
+        assertEquals("fala=" + segunda.fala, "assentos", segunda.acao)
+        assertTrue("escolheu outra viagem", segunda.fala.contains(naTela[1].partida))
+
+        val terceira = falar("escolhe a opção 3", contexto)
+        assertEquals("fala=" + terceira.fala, "assentos", terceira.acao)
+        assertTrue("escolheu outra viagem", terceira.fala.contains(naTela[2].partida))
+    }
+
+    @Test fun `escolher respeita os filtros que estao na tela`() {
+        val busca = falar("quero uma passagem de São Paulo para o Rio amanhã")
+        var contexto = ContextoLocal.ler(busca.contexto)
+
+        // aplica "só as diretas" e depois escolhe a primeira: tem que ser uma direta
+        contexto = ContextoLocal.ler(falar("só as diretas", contexto).contexto)
+        val escolhida = falar("escolhe a primeira", contexto)
+        assertEquals("assentos", escolhida.acao)
+        assertTrue("escolheu uma viagem com paradas: " + escolhida.fala, escolhida.fala.contains("Direto"))
+    }
+
+    @Test fun `escolher a mais barata escolhe (nao apenas ordena)`() {
+        val busca = falar("quero uma passagem de São Paulo para o Rio amanhã")
+        val contexto = ContextoLocal.ler(busca.contexto)
+        val barata = motor.buscar("cidade-sao-paulo", "cidade-rio-de-janeiro", java.time.LocalDate.now().plusDays(1), 1).minBy { it.preco }
+
+        val escolhida = falar("escolhe a mais barata", contexto)
+        assertEquals("assentos", escolhida.acao)
+        assertTrue("nao escolheu a mais barata: " + escolhida.fala, escolhida.fala.contains(barata.partida))
+    }
+
+    @Test fun `normalizacao tira acento e troca pontuacao por espaco`() {
+        assertEquals("opcao 3 sao paulo", InterpretadorLocal.normalizar("Opção 3 — São Paulo!"))
+        assertEquals("sim confirmo", InterpretadorLocal.normalizar("Sim, confirmo"))
+        assertEquals("25 10", InterpretadorLocal.normalizar("25/10"))
+        assertEquals("06 30", InterpretadorLocal.normalizar("06:30"))
+    }
+
     @Test fun `frase sem sentido orienta sem quebrar`() {
         val r = falar("bom dia tudo bem")
         assertFalse(r.ok)

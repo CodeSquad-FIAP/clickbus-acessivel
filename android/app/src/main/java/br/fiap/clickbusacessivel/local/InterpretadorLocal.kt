@@ -87,6 +87,8 @@ class InterpretadorLocal(private val motor: MotorLocal) {
         if (contexto.origemId != null && contexto.destinoId != null && pareceEscolha(texto)) {
             val escolhida = escolherViagem(texto, contexto, listar = false)
             if (escolhida != null) return escolhida
+            // pediu para escolher mas nao disse qual: le as opcoes que estao na tela
+            escolherViagem(texto, contexto, listar = true)?.let { return it }
         }
 
         // 6) busca
@@ -162,6 +164,9 @@ class InterpretadorLocal(private val motor: MotorLocal) {
         }
         val volta = dataDaVolta(texto)
         val pedeIdaEVolta = texto.contains("volta")
+        // "escolhe a mais barata" / "pega a segunda" e uma ESCOLHA, nao um filtro
+        if (contem(texto, "escolhe", "escolher", "seleciona", "selecionar", "pega", "fica com", "quero a viagem", "quero a opcao"))
+            return null
 
         if (!limpar && ordem == null && periodo == null && direto == null && classe == null && volta == null && !pedeIdaEVolta)
             return null
@@ -241,12 +246,15 @@ class InterpretadorLocal(private val motor: MotorLocal) {
         val origemId = contexto.origemId ?: return null
         val destinoId = contexto.destinoId ?: return null
         val data = LocalDate.parse(contexto.data ?: LocalDate.now().toString())
-        val opcoes = motor.buscar(origemId, destinoId, data, contexto.passageiros.coerceAtLeast(1)).sortedBy { it.partida }
+        // a MESMA lista que esta na tela: mesmos filtros e mesma ordenacao
+        val opcoes = lerFiltros(contexto.filtros).aplicar(
+            motor.buscar(origemId, destinoId, data, contexto.passageiros.coerceAtLeast(1))
+        )
         if (opcoes.isEmpty()) return resposta("Não encontrei opções para esse dia.", "nenhuma", contexto, ok = false)
 
         if (listar) {
             val lista = opcoes.take(6).joinToString("; ") { "${it.partida} ${it.viaacao} ${it.classe} ${it.precoLabel}" }
-            return resposta("Essas são as opções: $lista. Qual você quer?", "resultados", contexto)
+            return resposta("Essas são as ${opcoes.size} opções na tela: $lista. Qual delas você quer?", "resultados", contexto)
         }
 
         val escolhida = acharOpcao(texto, opcoes) ?: return null
@@ -255,7 +263,7 @@ class InterpretadorLocal(private val motor: MotorLocal) {
         val livres = detalhes?.assentos?.filter { it.disponivel }?.map { it.numero }.orEmpty()
         val ocupados = detalhes?.assentos?.count { !it.disponivel } ?: 0
         return resposta(
-            "Viagem das ${escolhida.partida}, ${escolhida.viaacao}, classe ${escolhida.classe}, ${escolhida.precoLabel}. " +
+            "Viagem das ${escolhida.partida}, ${escolhida.viaacao}, classe ${escolhida.classe}, ${escolhida.paradasLabel}, ${escolhida.precoLabel}. " +
                 "Tem ${livres.size} assentos livres: ${listar(livres)}. " +
                 "Ocupados são $ocupados. Qual assento você quer?",
             "assentos", novo
@@ -582,6 +590,14 @@ class InterpretadorLocal(private val motor: MotorLocal) {
         if (contem(texto, "mais confortavel", "melhor")) return opcoes.maxByOrNull { conforto(it.classe) }
         if (contem(texto, "primeira", "primeiro")) return opcoes.firstOrNull()
         if (contem(texto, "ultima", "ultimo")) return opcoes.lastOrNull()
+        val ordinais = listOf(
+            listOf("segunda", "segundo") to 1, listOf("terceira", "terceiro") to 2,
+            listOf("quarta", "quarto") to 3, listOf("quinta", "quinto") to 4, listOf("sexta", "sexto") to 5
+        )
+        ordinais.forEach { (palavras, indice) ->
+            if (contem(texto, *palavras.toTypedArray())) return opcoes.getOrNull(indice)
+        }
+        indicePedido(texto)?.let { return opcoes.getOrNull(it) }
 
         acharHora(texto)?.let { (hora, minuto) ->
             opcoes.firstOrNull { it.partida == "%02d:%02d".format(hora, minuto) }?.let { return it }
@@ -593,8 +609,12 @@ class InterpretadorLocal(private val motor: MotorLocal) {
     }
 
     private fun pareceEscolha(texto: String): Boolean =
-        contem(texto, "primeira", "primeiro", "mais barata", "mais barato", "mais confortavel", "melhor", "ultima",
-            "leito", "cama", "executivo", "semi leito", "convencional", "quero a das", "pega a das", "a das") || acharHora(texto) != null
+        contem(texto, "primeira", "primeiro", "segunda", "segundo", "terceira", "terceiro", "quarta", "quarto",
+            "quinta", "quinto", "sexta", "sexto", "ultima", "ultimo", "mais barata", "mais barato",
+            "mais confortavel", "melhor", "leito", "cama", "executivo", "semi leito", "convencional",
+            "quero a das", "pega a das", "a das", "escolhe", "escolher", "seleciona", "selecionar",
+            "opcao", "viagem numero", "a viagem de", "quero essa viagem", "fica com") ||
+            acharHora(texto) != null || indicePedido(texto) != null
 
     private fun conforto(classe: String): Int = when (classe) {
         "Cama" -> 5; "Leito" -> 4; "Semi-leito" -> 3; "Executivo" -> 2; else -> 1
@@ -607,6 +627,14 @@ class InterpretadorLocal(private val motor: MotorLocal) {
         LocalDate.now().plusDays(1) -> "amanhã"
         LocalDate.now().plusDays(2) -> "depois de amanhã"
         else -> "dia ${"%02d/%02d".format(data.dayOfMonth, data.monthValue)}"
+    }
+
+    /** "opcao 3", "viagem 3", "a numero 3" ou "a terceira posicao" -> indice na lista (0 = primeira). */
+    private fun indicePedido(texto: String): Int? {
+        val m = Regex("(opcao|viagem|numero|posicao)\\s+(\\d{1,2})").find(texto)
+            ?: Regex("\\b(\\d{1,2})\\s*(a|ª)?\\s*(opcao|viagem)\\b").find(texto)
+        val numero = m?.groupValues?.lastOrNull()?.toIntOrNull() ?: return null
+        return (numero - 1).takeIf { it in 0..20 }
     }
 
     /** Lista falada por extenso: "2, 3, 4 e 5" — a pessoa ouve todos os assentos livres, um por um. */
@@ -641,7 +669,9 @@ class InterpretadorLocal(private val motor: MotorLocal) {
 
     companion object {
         fun normalizar(texto: String): String {
+            // 1) tira acento (NFD + marcas combinantes) 2) pontuacao vira espaco 3) espacos colapsados
             val semAcento = Normalizer.normalize(texto.lowercase(), Normalizer.Form.NFD)
+                .replace(Regex("[\\u0300-\\u036f]"), "")
                 .map { if (it.code < 128 && it.isLetterOrDigit()) it else ' ' }
                 .joinToString("")
             return semAcento.split(' ').filter { it.isNotBlank() }.joinToString(" ")
