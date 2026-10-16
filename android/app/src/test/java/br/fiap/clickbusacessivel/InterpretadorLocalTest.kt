@@ -356,6 +356,23 @@ class InterpretadorLocalTest {
         assertEquals("Compra confirmada", motor.minhas().first().statusLabel)
     }
 
+    @Test fun `numero impossivel de assento pergunta em vez de escolher errado`() {
+        val busca = falar("quero uma passagem de São Paulo para o Rio amanhã")
+        val comViagem = ContextoLocal.ler(falar("quero a primeira", ContextoLocal.ler(busca.contexto)).contexto)
+
+        // o reconhecedor do aparelho colou os digitos: "assento 22" chegou como "assento 122"
+        val errado = falar("assento 122", comViagem)
+        assertFalse(errado.ok)
+        assertTrue("fala=" + errado.fala, errado.fala.contains("Não existe assento 122"))
+        assertTrue("fala=" + errado.fala, errado.fala.contains("assento 22"))
+        assertTrue("escolheu assento sem confirmar", ContextoLocal.ler(errado.contexto).assentos.isEmpty())
+
+        // e o numero certo continua funcionando
+        val certo = falar("assento 22", comViagem)
+        assertEquals("assentos", certo.acao)
+        assertTrue("fala=" + certo.fala, certo.fala.contains("22"))
+    }
+
     @Test fun `frase sem sentido orienta sem quebrar`() {
         val r = falar("bom dia tudo bem")
         assertFalse(r.ok)

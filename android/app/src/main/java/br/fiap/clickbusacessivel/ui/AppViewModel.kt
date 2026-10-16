@@ -276,15 +276,17 @@ class AppViewModel : ViewModel() {
     }
 
     // ---------------- viagem e assentos ----------------
-    fun abrirViagem(viagemId: String) {
+    fun abrirViagem(viagemId: String, assentosDaConversa: List<Int>? = null) {
         viewModelScope.launch {
             carregandoDetalhe = true
             erroDetalhe = null
-            assentosEscolhidos = emptyList()
+            // so limpa quando troca de viagem: reabrir a mesma viagem nao pode perder o assento escolhido
+            if (detalhe?.id != viagemId) assentosEscolhidos = emptyList()
             reserva = null
             erroReserva = null
             try {
                 detalhe = trips.detalhes(viagemId)
+                if (assentosDaConversa != null) assentosEscolhidos = assentosDaConversa.distinct().sorted()
             } catch (erro: ApiException) {
                 erroDetalhe = erro.message
             } finally {
@@ -325,12 +327,11 @@ class AppViewModel : ViewModel() {
     }
 
     fun alternarAssento(numero: Int) {
-        assentosEscolhidos = if (assentosEscolhidos.contains(numero)) {
-            assentosEscolhidos - numero
-        } else if (assentosEscolhidos.size >= passageiros) {
-            assentosEscolhidos
-        } else {
-            assentosEscolhidos + numero
+        assentosEscolhidos = when {
+            assentosEscolhidos.contains(numero) -> assentosEscolhidos - numero
+            // cota cheia: troca o mais antigo pelo novo (antes o toque nao fazia nada, parecia erro)
+            assentosEscolhidos.size >= passageiros -> (assentosEscolhidos.drop(1) + numero).sorted()
+            else -> (assentosEscolhidos + numero).sorted()
         }
     }
 
@@ -617,8 +618,7 @@ class AppViewModel : ViewModel() {
             }
             "assentos" -> {
                 val viagem = resposta.viagemId ?: return
-                abrirViagem(viagem)
-                definirAssentosViaVoz(resposta.assentos)
+                abrirViagem(viagem, resposta.assentos)
                 rotaPedida = "assentos"
             }
             "bilhete" -> {

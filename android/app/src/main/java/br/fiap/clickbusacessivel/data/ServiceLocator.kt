@@ -21,6 +21,7 @@ import br.fiap.clickbusacessivel.data.repository.VoiceRepository
 import br.fiap.clickbusacessivel.domain.model.SessaoVoz
 import br.fiap.clickbusacessivel.local.CerebroDeModelo
 import br.fiap.clickbusacessivel.local.MotorLocal
+import br.fiap.clickbusacessivel.local.TranscritorGroq
 import br.fiap.clickbusacessivel.voice.GeminiVoiceClient
 import br.fiap.clickbusacessivel.voice.GravadorDeVoz
 import br.fiap.clickbusacessivel.voice.LocalVoiceEngine
@@ -90,7 +91,8 @@ object ServiceLocator {
             voiceRepo = VoiceLocal(
                 motor = motor,
                 cerebro = CerebroDeModelo(preferenciasDoModelo.provedor()),
-                modeloAtivo = { preferenciasDoModelo.emUso }
+                modeloAtivo = { preferenciasDoModelo.emUso },
+                transcritor = TranscritorGroq(chave = { preferenciasDoModelo.chave })
             )
             modelo = preferenciasDoModelo
         }

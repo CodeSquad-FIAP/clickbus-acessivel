@@ -94,7 +94,8 @@ class VoiceRemoto(private val api: ApiClient) : VoiceRepository {
 class VoiceLocal(
     private val motor: MotorLocal,
     private val cerebro: CerebroDeModelo? = null,
-    private val modeloAtivo: () -> Boolean = { false }
+    private val modeloAtivo: () -> Boolean = { false },
+    private val transcritor: br.fiap.clickbusacessivel.local.TranscritorDeVoz? = null
 ) : VoiceRepository {
 
     private val interpretador = InterpretadorLocal(motor)
@@ -131,13 +132,20 @@ class VoiceLocal(
         return interpretador.interpretar(texto, ctx)
     }
 
-    override suspend fun ouvir(audioWav: ByteArray): String? = null
+    /**
+     * Escuta: com a chave configurada, manda o audio gravado para o Whisper gratuito (muito mais preciso
+     * que o reconhecedor do Android, que trocava "assento 22" por "122"). Sem chave, o app usa o
+     * reconhecedor do proprio aparelho.
+     */
+    override suspend fun ouvir(audioWav: ByteArray): String? =
+        if (modeloAtivo()) transcritor?.transcrever(audioWav) else null
 
     override suspend fun status(): VoiceStatusDto = VoiceStatusDto(
         mode = "local",
         simulated = false,
         cerebro = if (modeloAtivo()) "modelo gratuito no aparelho" else "regras locais (no aparelho)",
-        transcricao = false
+        // com a chave ligada, a escuta tambem e gratuita e precisa (Whisper)
+        transcricao = modeloAtivo()
     )
 
     /** Só para a tela de Perfil: mostra como o modelo reescreveria a frase, sem executar nada. */

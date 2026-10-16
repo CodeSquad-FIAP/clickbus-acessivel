@@ -79,7 +79,18 @@ class InterpretadorLocal(private val motor: MotorLocal) {
         // 4) assento: numero junto da palavra "assento" NUNCA e horario nem escolha de viagem
         val numeros = numerosDeAssento(texto)
         if (falaDeAssento(texto)) {
-            val guardados = if (numeros.isNotEmpty()) numeros else contexto.assentos
+            val validos = numeros.filter { it in 1..44 }
+            val impossiveis = numeros.filter { it > 44 }
+            if (impossiveis.isNotEmpty()) {
+                val provavel = impossiveis.first() % 100
+                return resposta(
+                    "Não existe assento ${impossiveis.first()} — este ônibus vai até 44. " +
+                        if (provavel in 1..44) "Você quis dizer o assento $provavel?" else "Qual assento você quer?",
+                    if (contexto.viagemId == null) "resultados" else "assentos",
+                    contexto, ok = false
+                )
+            }
+            val guardados = if (validos.isNotEmpty()) validos else contexto.assentos
             if (contexto.viagemId == null) {
                 // ainda nao escolheu a viagem: guarda o assento e pede a escolha
                 val listadas = escolherViagem(texto, contexto, listar = true)
@@ -94,7 +105,7 @@ class InterpretadorLocal(private val motor: MotorLocal) {
                     "resultados", contexto.copy(assentos = guardados)
                 )
             }
-            return if (numeros.isNotEmpty()) escolherAssentos(contexto, numeros) else mostrarAssentos(contexto)
+            return if (validos.isNotEmpty()) escolherAssentos(contexto, validos) else mostrarAssentos(contexto)
         }
 
         // 5) escolha entre as opcoes ja encontradas
@@ -625,13 +636,13 @@ class InterpretadorLocal(private val motor: MotorLocal) {
 
     private fun numerosDeAssento(texto: String): List<Int> {
         val numeros = ArrayList<Int>()
-        Regex("(assento|assentos|poltrona|cadeira)\\s+(\\d{1,2})").findAll(texto).forEach { m ->
-            m.groupValues[2].toIntOrNull()?.let { if (it in 1..44) numeros.add(it) }
+        Regex("(assento|assentos|poltrona|cadeira)\\s+(\\d{1,3})").findAll(texto).forEach { m ->
+            m.groupValues[2].toIntOrNull()?.let { numeros.add(it) }
         }
         // "me bota no 17", "quero sentar no 20", "coloca no 3"
-        Regex("(sentar|senta|bota|bote|coloca|coloque|me poe|me ponha|quero o|quero a)\\s+(no|na|o|a)?\\s*(\\d{1,2})\\b")
+        Regex("(sentar|senta|bota|bote|coloca|coloque|me poe|me ponha|quero o|quero a)\\s+(no|na|o|a)?\\s*(\\d{1,3})\\b")
             .findAll(texto).forEach { m ->
-                m.groupValues[3].toIntOrNull()?.let { if (it in 1..44) numeros.add(it) }
+                m.groupValues[3].toIntOrNull()?.let { numeros.add(it) }
             }
         return numeros.distinct()
     }
