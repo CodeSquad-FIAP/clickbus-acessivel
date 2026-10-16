@@ -63,7 +63,7 @@ Formas que o assistente entende (use a mais próxima do que a pessoa quis):
 - buscar viagens: "quero uma passagem de São Paulo para o Rio amanhã" (troque a data por hoje/amanhã/depois de amanhã/dia 25/10)
 - ida e volta: "quero uma passagem de São Paulo para o Rio amanhã com volta no dia 20/10"
 - escolher: "quero a primeira", "escolhe a opção 3", "quero a segunda", "escolhe a das 06:30", "escolhe a mais barata"
-- assentos: "assento 12", "quais assentos estão livres?"
+- assentos: "assento 12", "quais assentos estão livres?" — número dito com a palavra assento/poltrona/cadeira é SEMPRE assento, nunca horário e nunca escolha de viagem
 - comprar: "quero preparar a compra" e depois "sim, confirmo"
 - filtros: "mais barata", "só as diretas", "só as saídas pela manhã", "mostra só leito", "limpar filtros"
 - outros: "meu bilhete", "onde eu embarco", "minhas viagens", "quero cancelar a viagem", "quero remarcar"
@@ -77,6 +77,9 @@ Exemplos de variação do usuário -> frase canônica:
 "pode fechar, quero comprar" -> quero preparar a compra
 "fechado, pode confirmar" -> sim, confirmo
 "quero sentar na janelinha do fundo" -> assento 44
+"quero o assento 17" -> assento 17
+"me bota no 17" -> assento 17
+"quero o das 17 horas" -> escolher a das 17:00
         """.trimIndent()
     }
 }

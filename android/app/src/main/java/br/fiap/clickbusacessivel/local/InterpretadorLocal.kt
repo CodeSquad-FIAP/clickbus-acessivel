@@ -73,15 +73,26 @@ class InterpretadorLocal(private val motor: MotorLocal) {
                 "comprar essa viagem", "quero essa", "quero esse", "essa mesmo", "fechar pedido", "fechar a viagem"))
             return prepararCompra(contexto)
 
-        // 4) assento
+        // 4) assento: numero junto da palavra "assento" NUNCA e horario nem escolha de viagem
         val numeros = numerosDeAssento(texto)
-        if (contexto.viagemId == null && numeros.isNotEmpty() && contexto.origemId != null) {
-            val escolhida = escolherViagem(texto, contexto, listar = false)
-            val novo = escolhida?.let { ContextoLocal.ler(it.contexto) }
-            if (novo?.viagemId != null) return escolherAssentos(novo, numeros)
+        if (contem(texto, "assento", "assentos", "poltrona", "cadeira")) {
+            val guardados = if (numeros.isNotEmpty()) numeros else contexto.assentos
+            if (contexto.viagemId == null) {
+                // ainda nao escolheu a viagem: guarda o assento e pede a escolha
+                val listadas = escolherViagem(texto, contexto, listar = true)
+                val opcoes = listadas?.fala?.substringAfter("tela: ")?.substringBefore(" Qual delas") ?: ""
+                return resposta(
+                    buildString {
+                        if (guardados.isNotEmpty()) append("Anotei o assento ${guardados.joinToString(", ")}. ")
+                        append("Antes eu preciso que você escolha a viagem. ")
+                        if (opcoes.isNotBlank()) append("Estão na tela: $opcoes. ")
+                        append("Diga qual delas — por exemplo: quero a primeira.")
+                    },
+                    "resultados", contexto.copy(assentos = guardados)
+                )
+            }
+            return if (numeros.isNotEmpty()) escolherAssentos(contexto, numeros) else mostrarAssentos(contexto)
         }
-        if (numeros.isNotEmpty() && contexto.viagemId != null) return escolherAssentos(contexto, numeros)
-        if (contem(texto, "assento", "assentos", "poltrona", "cadeira")) return mostrarAssentos(contexto)
 
         // 5) escolha entre as opcoes ja encontradas
         if (contexto.origemId != null && contexto.destinoId != null && pareceEscolha(texto)) {
@@ -260,6 +271,11 @@ class InterpretadorLocal(private val motor: MotorLocal) {
         val escolhida = acharOpcao(texto, opcoes) ?: return null
         val novo = contexto.copy(viagemId = escolhida.id, etapa = "assentos")
         val detalhes = motor.detalhes(escolhida.id)
+
+        // ja havia um assento pedido antes de escolher a viagem? aplica agora
+        if (contexto.assentos.isNotEmpty()) {
+            return escolherAssentos(novo, contexto.assentos)
+        }
         val livres = detalhes?.assentos?.filter { it.disponivel }?.map { it.numero }.orEmpty()
         val ocupados = detalhes?.assentos?.count { !it.disponivel } ?: 0
         return resposta(
@@ -576,6 +592,8 @@ class InterpretadorLocal(private val motor: MotorLocal) {
     }
 
     private fun acharHora(texto: String): Pair<Int, Int>? {
+        // "assento 17" e assento, nunca 17 horas
+        if (contem(texto, "assento", "assentos", "poltrona", "cadeira")) return null
         Regex("\\b([01]?\\d|2[0-3])\\s*(:|h|hora)?\\s*([0-5]\\d)\\b").find(texto)?.let { m ->
             m.groupValues[1].toIntOrNull()?.let { hora -> m.groupValues[3].toIntOrNull()?.let { return hora to it } }
         }

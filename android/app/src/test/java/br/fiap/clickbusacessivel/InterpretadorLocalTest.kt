@@ -310,6 +310,33 @@ class InterpretadorLocalTest {
         assertEquals("06 30", InterpretadorLocal.normalizar("06:30"))
     }
 
+    @Test fun `assento nao vira horario-viagem e fica guardado para depois`() {
+        val busca = falar("quero uma passagem de São Paulo para o Rio amanhã")
+        val contexto = ContextoLocal.ler(busca.contexto)
+
+        // caso relatado: "quero o assento 17" abria uma viagem que sai 17h
+        val pedido = falar("quero o assento 17", contexto)
+        assertEquals("resultados", pedido.acao)
+        assertTrue(pedido.fala.contains("Anotei o assento 17"))
+        val depoisDoPedido = ContextoLocal.ler(pedido.contexto)
+        assertNull("escolheu viagem sozinho", depoisDoPedido.viagemId)
+        assertEquals(listOf(17), depoisDoPedido.assentos)
+
+        // escolher a viagem aplica o assento ja anotado
+        val escolha = falar("quero a primeira", depoisDoPedido)
+        assertEquals("assentos", escolha.acao)
+        assertTrue("fala=" + escolha.fala, escolha.fala.contains("17"))
+        assertTrue("fala=" + escolha.fala, escolha.fala.contains("guardado") || escolha.fala.contains("ocupado"))
+    }
+
+    @Test fun `horario continua funcionando quando a pessoa fala em horas`() {
+        val busca = falar("quero uma passagem de São Paulo para o Rio amanhã")
+        val contexto = ContextoLocal.ler(busca.contexto)
+        val escolhida = falar("quero o das 18:45", contexto)
+        assertEquals("assentos", escolhida.acao)
+        assertTrue("fala=" + escolhida.fala, escolhida.fala.contains("18:45"))
+    }
+
     @Test fun `frase sem sentido orienta sem quebrar`() {
         val r = falar("bom dia tudo bem")
         assertFalse(r.ok)
