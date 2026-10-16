@@ -405,6 +405,27 @@ class InterpretadorLocalTest {
         assertEquals(1, motor.minhas().size)
     }
 
+    @Test fun `resposta curta sim prepara a compra, mas nunca conclui`() {
+        val busca = falar("Quero ir de São Paulo para o Rio hoje.")
+        var contexto = ContextoLocal.ler(falar("Escolha a passagem mais barata.", ContextoLocal.ler(busca.contexto)).contexto)
+        contexto = ContextoLocal.ler(falar("Quero o assento 13.", contexto).contexto)
+
+        // log real: "Sim." respondendo "Quer que eu prepare a compra?" caia em "Nao entendi"
+        val sim = falar("Sim.", contexto)
+        assertEquals("revisao", sim.acao)
+        assertTrue("fala=" + sim.fala, sim.fala.contains("sim, confirmo"))
+        assertEquals("Rascunho: ainda não comprado", motor.minhas().first().statusLabel)
+
+        // e um "Sim." na etapa de confirmacao NAO compra
+        val semFrase = falar("Sim.", ContextoLocal.ler(sim.contexto))
+        assertFalse(semFrase.ok)
+        assertEquals("Rascunho: ainda não comprado", motor.minhas().first().statusLabel)
+
+        // com a frase exata, conclui
+        val confirmado = falar("Sim, confirmo.", ContextoLocal.ler(sim.contexto))
+        assertTrue(confirmado.fala.contains("Compra confirmada"))
+    }
+
     @Test fun `frase sem sentido orienta sem quebrar`() {
         val r = falar("bom dia tudo bem")
         assertFalse(r.ok)

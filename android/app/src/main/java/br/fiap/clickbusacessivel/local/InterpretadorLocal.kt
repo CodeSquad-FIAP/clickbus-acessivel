@@ -33,6 +33,14 @@ class InterpretadorLocal(private val motor: MotorLocal) {
         val texto = normalizar(fala)
         if (texto.isBlank()) return resposta("Não ouvi nada. Pode repetir?", "nenhuma", contexto, ok = false)
 
+        // 0) resposta curta ("sim", "quero", "pode", "isso") a pergunta "quer que eu prepare a compra?".
+        //    Apenas PREPARA: concluir a compra continua exigindo a revisao e a frase exata.
+        if (contexto.etapa == "assentos" && contexto.assentos.isNotEmpty() && contexto.viagemId != null &&
+            (PoliticaDeConfirmacao.eAmbiguo(texto) ||
+                contem(texto, "quero", "pode", "isso", "claro", "por favor", "vamos", "beleza", "manda", "bora"))) {
+            return prepararCompra(contexto)
+        }
+
         // 1) confirmacao (compra, cancelamento ou remarcacao) — sempre pela frase exata
         if (PoliticaDeConfirmacao.eConfirmacaoExplicita(texto) && contexto.reservaId != null) {
             return when (contexto.etapa) {
