@@ -83,7 +83,10 @@ fun ReviewScreen(vm: AppViewModel, aoConfirmar: () -> Unit) {
 
         if (reserva.status == "Confirmed") {
             // ja comprado: o caminho adiante e explicito, nunca automatico
-            CabecalhoSecao("Compra confirmada", "Seu bilhete está pronto.")
+            CabecalhoSecao(
+                "Compra confirmada",
+                reserva.codigo?.let { "Código $it — esta viagem já foi comprada." } ?: "Seu bilhete está pronto."
+            )
             BotaoPrincipal(
                 texto = "Ver bilhete e embarque",
                 aoClicar = aoConfirmar,

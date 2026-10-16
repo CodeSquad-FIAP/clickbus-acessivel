@@ -373,6 +373,38 @@ class InterpretadorLocalTest {
         assertTrue("fala=" + certo.fala, certo.fala.contains("22"))
     }
 
+    @Test fun `preparar algo ja comprado mostra o bilhete em vez de pedir confirmacao`() {
+        val busca = falar("quero uma passagem de São Paulo para o Rio amanhã")
+        var contexto = ContextoLocal.ler(falar("quero a primeira", ContextoLocal.ler(busca.contexto)).contexto)
+        contexto = ContextoLocal.ler(falar("quero preparar a compra", contexto).contexto)
+        contexto = ContextoLocal.ler(falar("sim, confirmo", contexto).contexto)
+        assertEquals("Compra confirmada", motor.minhas().first().statusLabel)
+
+        // mesma viagem e mesmo assento de novo: nao pode parecer nova compra
+        val depois = falar("quero preparar a compra", contexto.copy(assentos = motor.minhas().first().assentos))
+        assertEquals("bilhete", depois.acao)
+        assertTrue("fala=" + depois.fala, depois.fala.contains("já está comprada"))
+        assertTrue("fala=" + depois.fala, depois.fala.contains("código"))
+        assertEquals(1, motor.minhas().size)     // nao criou compra nova
+    }
+
+    @Test fun `assento ja comprado nao pode ser comprado de novo`() {
+        val busca = falar("quero uma passagem de São Paulo para o Rio amanhã")
+        var contexto = ContextoLocal.ler(falar("quero a primeira", ContextoLocal.ler(busca.contexto)).contexto)
+        if (contexto.assentos.isEmpty()) {
+            val livre = motor.detalhes(contexto.viagemId!!)!!.assentos.first { it.disponivel }.numero
+            contexto = ContextoLocal.ler(falar("assento $livre", contexto).contexto)
+        }
+        contexto = ContextoLocal.ler(falar("quero preparar a compra", contexto).contexto)
+        contexto = ContextoLocal.ler(falar("sim, confirmo", contexto).contexto)
+        val comprados = motor.minhas().first().assentos
+
+        // pedir de novo os mesmos assentos ja comprados nao vira nova compra
+        val repetido = falar("quero preparar a compra", contexto.copy(assentos = comprados))
+        assertEquals("bilhete", repetido.acao)
+        assertEquals(1, motor.minhas().size)
+    }
+
     @Test fun `frase sem sentido orienta sem quebrar`() {
         val r = falar("bom dia tudo bem")
         assertFalse(r.ok)

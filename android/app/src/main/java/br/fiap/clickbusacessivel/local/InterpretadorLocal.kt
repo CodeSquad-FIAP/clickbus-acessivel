@@ -352,6 +352,19 @@ class InterpretadorLocal(private val motor: MotorLocal) {
                 .take(contexto.passageiros.coerceAtLeast(1) - assentos.size)
         }
 
+        // essa viagem ja foi comprada (mesmo assento)? entao nao ha nada para revisar: e o bilhete
+        val jaComprada = motor.minhas().firstOrNull { reserva ->
+            reserva.viagemId == viagemId && reserva.status == "Confirmed" &&
+                (assentos.isEmpty() || reserva.assentos.any { it in assentos })
+        }
+        if (jaComprada != null) {
+            return resposta(
+                "Essa viagem já está comprada: ${jaComprada.origem} para ${jaComprada.destino}, assento " +
+                    "${jaComprada.assentos.joinToString(", ")}, código ${jaComprada.codigo}. Aqui está o bilhete.",
+                "bilhete", contexto.copy(reservaId = jaComprada.id, viagemId = viagemId, etapa = "comprado")
+            )
+        }
+
         return try {
             val rascunho = motor.criarRascunho(viagemId, assentos, "Viajante")
             val novo = contexto.copy(reservaId = rascunho.id, assentos = assentos.sorted(), etapa = "confirmacao")

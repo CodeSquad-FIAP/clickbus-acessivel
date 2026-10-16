@@ -156,8 +156,14 @@ class MotorLocal(
         if (ocupado != null) throw erro("O assento ${"%02d".format(ocupado)} já está ocupado. Quer que eu sugira outro?")
 
         val reservas = armazem.ler().toMutableList()
-        val existente = reservas.firstOrNull { it.viagemId == viagemId && it.assentos.sorted() == escolhidos && it.status != "Cancelada" }
-        if (existente != null) return resumo(existente)
+
+        // ja existe RASCUNHO igual: devolve o mesmo (evita duplicar pedido)
+        reservas.firstOrNull { it.viagemId == viagemId && it.assentos.sorted() == escolhidos && it.status == "Draft" }
+            ?.let { return resumo(it) }
+
+        // assento ja comprado nesta viagem: nao e rascunho, e compra feita
+        reservas.firstOrNull { it.viagemId == viagemId && it.assentos.containsAll(escolhidos) && it.status == "Confirmed" }
+            ?.let { throw erro("Esses assentos já estão comprados nesta viagem (código ${it.codigo}). Veja o bilhete ou escolha outros assentos.") }
 
         val reserva = ReservaLocal(
             id = UUID.randomUUID().toString().replace("-", ""),
