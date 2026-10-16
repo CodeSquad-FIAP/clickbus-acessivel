@@ -42,7 +42,7 @@ fun ReviewScreen(vm: AppViewModel, aoConfirmar: () -> Unit) {
             .verticalScroll(rememberScrollState())
             .padding(horizontal = Dimens.screenHorizontal, vertical = Dimens.screenTop)
     ) {
-        CabecalhoSecao("Revisar e confirmar", "Confira os dados antes de concluir a compra simulada.")
+        CabecalhoSecao("Revisar e confirmar", "Confira os dados antes de concluir a compra.")
 
         if (reserva == null) {
             FaixaAviso("Prepare a reserva na tela anterior para revisar aqui.", TipoAviso.ATENCAO)

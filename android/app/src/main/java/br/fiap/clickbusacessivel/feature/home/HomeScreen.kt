@@ -121,7 +121,7 @@ fun HomeScreen(
             }
         } else {
             FaixaAviso(
-                "Protótipo acadêmico: horários, preços e assentos são de demonstração e nenhuma compra movimenta dinheiro.",
+                "Horários e valores são ilustrativos. Nenhum pagamento real é processado por este aplicativo.",
                 br.fiap.clickbusacessivel.core.ui.components.TipoAviso.ATENCAO
             )
         }

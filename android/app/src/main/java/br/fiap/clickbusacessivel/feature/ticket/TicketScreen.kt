@@ -43,7 +43,7 @@ fun TicketScreen(vm: AppViewModel, aoVerViagens: () -> Unit) {
             .verticalScroll(rememberScrollState())
             .padding(horizontal = Dimens.screenHorizontal, vertical = Dimens.screenTop)
     ) {
-        CabecalhoSecao("Seu bilhete", "Apresente este código no embarque simulado.")
+        CabecalhoSecao("Seu bilhete", "Apresente este código no embarque.")
 
         if (bilhete == null) {
             EstadoCarregando("Carregando seu bilhete…")
@@ -70,7 +70,7 @@ fun TicketScreen(vm: AppViewModel, aoVerViagens: () -> Unit) {
                     if (imagem != null) {
                         Image(
                             bitmap = imagem.asImageBitmap(),
-                            contentDescription = "Código QR do bilhete ${bilhete.codigo}, apenas demonstrativo",
+                            contentDescription = "Código QR do bilhete ${bilhete.codigo}",
                             modifier = Modifier.size(196.dp)
                         )
                     }

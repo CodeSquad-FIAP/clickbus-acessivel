@@ -251,7 +251,7 @@ class AppViewModel : ViewModel() {
                 val confirmada = bookings.confirmar(atual.id, confirmacao)
                 reserva = confirmada
                 carregarBilhete(confirmada.viagemId, confirmada.id)
-                mensagemSucesso = "Compra confirmada (simulada). Código ${confirmada.codigo ?: ""}."
+                mensagemSucesso = "Compra confirmada. Código ${confirmada.codigo ?: ""}."
             } catch (erro: ApiException) {
                 erroConfirmacao = erro.message
                 if (erro.exigeConfirmacao) voz.falarResposta(erro.message)

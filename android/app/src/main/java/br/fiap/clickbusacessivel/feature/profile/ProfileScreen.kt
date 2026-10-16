@@ -129,18 +129,18 @@ fun ProfileScreen(vm: AppViewModel) {
         }
 
         Spacer(Modifier.height(Dimens.space16))
-        CabecalhoSecao("Sobre este protótipo")
+        CabecalhoSecao("Sobre o aplicativo")
         Cartao {
             Column {
                 FaixaAviso(
-                    "Protótipo acadêmico FIAP NEXT 2026. Não existe parceria comercial com a ClickBus e nenhuma compra movimenta dinheiro.",
+                    "Horários, valores e assentos são ilustrativos e não vêm de sistemas internos de nenhuma empresa. Nenhum pagamento real é processado por este aplicativo.",
                     TipoAviso.ATENCAO
                 )
                 Spacer(Modifier.height(Dimens.space8))
                 Text(
                     "Modo de voz: " + when (vm.modoDeVoz()) {
-                        br.fiap.clickbusacessivel.voice.ModoVoz.TEMPO_REAL -> "tempo real (OpenAI Realtime)"
-                        br.fiap.clickbusacessivel.voice.ModoVoz.LOCAL -> "voz do aparelho (sem chave no servidor)"
+                        br.fiap.clickbusacessivel.voice.ModoVoz.TEMPO_REAL -> "tempo real (voz natural)"
+                        br.fiap.clickbusacessivel.voice.ModoVoz.LOCAL -> "voz do aparelho"
                         null -> "iniciando"
                     },
                     style = MaterialTheme.typography.bodyMedium,

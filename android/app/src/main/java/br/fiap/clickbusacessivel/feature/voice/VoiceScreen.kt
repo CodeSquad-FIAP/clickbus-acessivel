@@ -63,16 +63,16 @@ fun VoiceScreen(vm: AppViewModel) {
             .verticalScroll(rememberScrollState())
             .padding(horizontal = Dimens.screenHorizontal, vertical = Dimens.screenTop)
     ) {
-        CabecalhoSecao("Conversar por voz", "Fale normalmente. Você também pode escrever — as duas formas fazem a mesma coisa.")
+        CabecalhoSecao("Conversar por voz", "Fale normalmente. Se preferir, toque em um atalho no fim da tela.")
 
         if (modo == ModoVoz.TEMPO_REAL) {
             FaixaAviso(
-                "Conversa em tempo real conectada (OpenAI Realtime). A credencial é temporária, criada pelo servidor.",
+                "Conversa em tempo real conectada, com voz natural.",
                 TipoAviso.SUCESSO
             )
         } else if (modo == ModoVoz.LOCAL) {
             FaixaAviso(
-                "Voz do aparelho: reconhecimento e fala locais, sem chave configurada no servidor. Com a chave da OpenAI configurada, a conversa passa a ser em tempo real.",
+                "Voz do aparelho: reconhecimento e fala locais.",
                 TipoAviso.INFO
             )
         }
