@@ -38,11 +38,9 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import br.fiap.clickbusacessivel.core.design.AppColors
 import br.fiap.clickbusacessivel.core.design.Dimens
-import br.fiap.clickbusacessivel.feature.home.HomeScreen
 import br.fiap.clickbusacessivel.feature.profile.ProfileScreen
 import br.fiap.clickbusacessivel.feature.results.ResultsScreen
 import br.fiap.clickbusacessivel.feature.review.ReviewScreen
-import br.fiap.clickbusacessivel.feature.search.SearchScreen
 import br.fiap.clickbusacessivel.feature.seats.SeatScreen
 import br.fiap.clickbusacessivel.feature.ticket.TicketScreen
 import br.fiap.clickbusacessivel.feature.trips.MyTripsScreen
@@ -63,17 +61,14 @@ object Rotas {
 
 private data class Destino(val rota: String, val rotulo: String, val icone: ImageVector)
 
+// Tres destinos apenas: a conversa e a porta de entrada de tudo (a busca por toque/teclado saiu).
 private val destinos = listOf(
-    Destino(Rotas.INICIO, "Início", Icons.Filled.Home),
-    Destino(Rotas.BUSCA, "Buscar", Icons.Filled.Search),
-    Destino(Rotas.VOZ, "Voz", Icons.Filled.Mic),
+    Destino(Rotas.VOZ, "Conversar", Icons.Filled.Mic),
     Destino(Rotas.VIAGENS, "Viagens", Icons.Filled.ConfirmationNumber),
     Destino(Rotas.PERFIL, "Perfil", Icons.Filled.Person)
 )
 
 private val titulos = mapOf(
-    Rotas.INICIO to "ClickBus Acessível",
-    Rotas.BUSCA to "Buscar passagens",
     Rotas.RESULTADOS to "Opções de viagem",
     Rotas.ASSENTOS to "Escolher assento",
     Rotas.REVISAO to "Revisar compra",
@@ -87,26 +82,22 @@ private val titulos = mapOf(
 fun AppNavigation(vm: AppViewModel) {
     val nav = rememberNavController()
     val entradaAtual by nav.currentBackStackEntryAsState()
-    val rotaAtual = entradaAtual?.destination?.route ?: Rotas.INICIO
+    val rotaAtual = entradaAtual?.destination?.route ?: Rotas.VOZ
     val ehDestinoPrincipal = destinos.any { it.rota == rotaAtual }
+    // O modo voz ocupa a tela inteira: sem barra de título e sem barra de navegação, como um
+    // ambiente de conversa dedicado (a saída é pelo X, no canto inferior).
+    val ehModoVoz = rotaAtual == Rotas.VOZ
 
     Column(Modifier.fillMaxSize().background(AppColors.SurfaceMuted)) {
-        BarraSuperior(
-            titulo = titulos[rotaAtual] ?: "ClickBus Acessível",
-            aoVoltar = if (!ehDestinoPrincipal) ({ nav.popBackStack() }) else null
-        )
+        if (!ehModoVoz) {
+            BarraSuperior(
+                titulo = titulos[rotaAtual] ?: "ClickBus Acessível",
+                aoVoltar = if (!ehDestinoPrincipal) ({ nav.popBackStack() }) else null
+            )
+        }
 
         Box(Modifier.weight(1f)) {
-            NavHost(navController = nav, startDestination = Rotas.INICIO) {
-                composable(Rotas.INICIO) {
-                    HomeScreen(
-                        vm = vm,
-                        aoBuscar = { nav.navigate(Rotas.BUSCA) },
-                        aoFalar = { nav.navigate(Rotas.VOZ) },
-                        aoVerViagens = { vm.carregarMinhasViagens(); nav.navigate(Rotas.VIAGENS) }
-                    )
-                }
-                composable(Rotas.BUSCA) { SearchScreen(vm) { nav.navigate(Rotas.RESULTADOS) } }
+            NavHost(navController = nav, startDestination = Rotas.VOZ) {
                 composable(Rotas.RESULTADOS) {
                     ResultsScreen(vm) { viagemId ->
                         vm.abrirViagem(viagemId)
@@ -116,7 +107,7 @@ fun AppNavigation(vm: AppViewModel) {
                 composable(Rotas.ASSENTOS) { SeatScreen(vm) { nav.navigate(Rotas.REVISAO) } }
                 composable(Rotas.REVISAO) {
                     ReviewScreen(vm) {
-                        nav.navigate(Rotas.BILHETE) { popUpTo(Rotas.INICIO) }
+                        nav.navigate(Rotas.BILHETE) { popUpTo(Rotas.VOZ) }
                     }
                 }
                 composable(Rotas.BILHETE) { TicketScreen(vm) { nav.navigate(Rotas.VIAGENS) } }
@@ -131,9 +122,10 @@ fun AppNavigation(vm: AppViewModel) {
             }
         }
 
-        BarraInferior(rotaAtual) { rota ->
+        // No modo voz a barra fica escura, para nao quebrar o fundo preto da conversa.
+        BarraInferior(rotaAtual, escuro = ehModoVoz) { rota ->
             if (rota != rotaAtual) {
-                nav.navigate(rota) { popUpTo(Rotas.INICIO) { inclusive = rota == Rotas.INICIO } }
+                nav.navigate(rota) { popUpTo(Rotas.VOZ) { inclusive = rota == Rotas.VOZ } }
             }
         }
     }
@@ -170,17 +162,22 @@ private fun BarraSuperior(titulo: String, aoVoltar: (() -> Unit)?) {
 }
 
 @Composable
-private fun BarraInferior(rotaAtual: String, aoNavegar: (String) -> Unit) {
+private fun BarraInferior(rotaAtual: String, escuro: Boolean = false, aoNavegar: (String) -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surface)
+            .background(if (escuro) AppColors.Ink else MaterialTheme.colorScheme.surface)
             .padding(vertical = Dimens.space4),
         horizontalArrangement = Arrangement.SpaceEvenly
     ) {
         destinos.forEach { destino ->
             val selecionado = destino.rota == rotaAtual
-            val cor = if (selecionado) MaterialTheme.colorScheme.primary else AppColors.InkMuted
+            val cor = when {
+                escuro && selecionado -> androidx.compose.ui.graphics.Color.White
+                escuro -> androidx.compose.ui.graphics.Color.White.copy(alpha = 0.55f)
+                selecionado -> MaterialTheme.colorScheme.primary
+                else -> AppColors.InkMuted
+            }
             Column(
                 modifier = Modifier
                     .weight(1f)
