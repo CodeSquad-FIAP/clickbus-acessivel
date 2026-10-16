@@ -129,7 +129,9 @@ public class BookingFlowTests : IDisposable
         var bilhete = await _service.GetTicketAsync(Usuario, rascunho.BookingId);
         Assert.Equal(confirmada.ConfirmationCode, bilhete.Code);
         Assert.StartsWith("data:image/png;base64,", bilhete.QrImageDataUri);
-        Assert.Contains("demonstrativo", bilhete.Disclaimer, StringComparison.OrdinalIgnoreCase);
+        // O bilhete do cliente nao fala mais em "demonstrativo": traz a orientacao de embarque.
+        Assert.Contains("documento com foto", bilhete.Disclaimer, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("demonstrativo", bilhete.Disclaimer, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
