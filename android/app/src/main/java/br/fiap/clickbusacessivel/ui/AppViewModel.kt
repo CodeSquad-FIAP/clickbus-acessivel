@@ -270,6 +270,37 @@ class AppViewModel : ViewModel() {
         }
     }
 
+    /**
+     * Compra pedida por voz ("preparar a compra"): monta a reserva com os assentos da conversa e
+     * abre a revisao. Tudo em sequencia (viagem -> assentos -> reserva -> tela) para a tela de
+     * revisao nunca aparecer antes dos dados.
+     */
+    fun prepararCompraViaVoz(viagemId: String, assentos: List<Int>) {
+        viewModelScope.launch {
+            preparandoReserva = true
+            erroReserva = null
+            try {
+                if (detalhe?.id != viagemId) detalhe = trips.detalhes(viagemId)
+                val escolhidos = assentos.distinct().sorted().ifEmpty {
+                    detalhe?.assentos?.filter { it.disponivel }?.map { it.numero }?.take(passageiros.coerceAtLeast(1)).orEmpty()
+                }
+                assentosEscolhidos = escolhidos
+                reserva = bookings.prepararReserva(
+                    viagemId = viagemId,
+                    assentos = escolhidos,
+                    passageiro = nomePassageiro.trim(),
+                    chaveIdempotencia = "voz-$viagemId-${escolhidos.joinToString("-")}"
+                )
+                mensagemSucesso = null
+                rotaPedida = "revisao"
+            } catch (erro: ApiException) {
+                erroReserva = erro.message
+            } finally {
+                preparandoReserva = false
+            }
+        }
+    }
+
     fun alternarAssento(numero: Int) {
         assentosEscolhidos = if (assentosEscolhidos.contains(numero)) {
             assentosEscolhidos - numero
@@ -518,6 +549,10 @@ class AppViewModel : ViewModel() {
                     carregarBilhete(viagem, reserva)
                     rotaPedida = "bilhete"
                 }
+            }
+            "revisao" -> {
+                val viagem = resposta.viagemId ?: return
+                prepararCompraViaVoz(viagem, resposta.assentos)
             }
             "viagens" -> {
                 carregarMinhasViagens()

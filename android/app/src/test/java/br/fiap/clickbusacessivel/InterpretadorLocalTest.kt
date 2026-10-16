@@ -207,6 +207,48 @@ class InterpretadorLocalTest {
         assertTrue(r.fala.contains("opções"))
     }
 
+    @Test fun `preparar a compra funciona e leva para a revisao`() {
+        val busca = falar("quero uma passagem de São Paulo para o Rio amanhã")
+        val contexto = ContextoLocal.ler(falar("quero a primeira", ContextoLocal.ler(busca.contexto)).contexto)
+
+        // a frase exata que a usuária usa
+        val preparo = falar("quero preparar a compra", contexto)
+        assertEquals("revisao", preparo.acao)
+        assertTrue(preparo.fala.contains("Resumo"))
+        assertTrue(preparo.fala.contains("sim, confirmo"))
+        val contextoDoPreparo = ContextoLocal.ler(preparo.contexto)
+        assertNotNull(contextoDoPreparo.reservaId)
+
+        // e conclui falando
+        val confirma = falar("sim, confirmo", contextoDoPreparo)
+        assertTrue(confirma.fala.contains("Compra confirmada"))
+        assertEquals("Compra confirmada", motor.minhas().first().statusLabel)
+    }
+
+    @Test fun `frases parecidas de compra tambem funcionam`() {
+        val busca = falar("quero uma passagem de São Paulo para o Rio amanhã")
+        val contexto = ContextoLocal.ler(falar("quero a primeira", ContextoLocal.ler(busca.contexto)).contexto)
+        listOf("preparar a compra", "pode preparar a compra", "fazer a reserva", "vamos comprar", "fechar a compra").forEach { frase ->
+            val r = falar(frase, contexto)
+            assertEquals("falhou em: $frase", "revisao", r.acao)
+        }
+    }
+
+    @Test fun `a fala lista TODOS os assentos livres, um por um`() {
+        val busca = falar("quero uma passagem de São Paulo para o Rio amanhã")
+        val escolha = falar("quero a primeira", ContextoLocal.ler(busca.contexto))
+        val contexto = ContextoLocal.ler(escolha.contexto)
+        val livres = motor.detalhes(contexto.viagemId!!)!!.assentos.filter { it.disponivel }.map { it.numero }
+
+        assertTrue(escolha.fala.contains("${livres.size} assentos livres"))
+        val faltando = livres.filterNot { escolha.fala.contains(Regex("(?<![0-9])$it(?![0-9])")) }
+        assertTrue("nao falou os assentos $faltando", faltando.isEmpty())
+        assertTrue(escolha.fala.contains("Ocupados são"))
+
+        val lista = falar("quais assentos estão livres?", contexto)
+        assertTrue(lista.fala.contains("${livres.size} assentos livres"))
+    }
+
     @Test fun `frase sem sentido orienta sem quebrar`() {
         val r = falar("bom dia tudo bem")
         assertFalse(r.ok)

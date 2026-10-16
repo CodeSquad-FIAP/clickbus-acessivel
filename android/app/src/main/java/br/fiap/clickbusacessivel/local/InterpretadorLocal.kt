@@ -65,8 +65,12 @@ class InterpretadorLocal(private val motor: MotorLocal) {
 
         // 4) comprar a viagem JA escolhida (se ainda nao ha viagem, "quero comprar ... de X para Y"
         //    e uma busca: a frase abaixo continua para o passo de busca)
-        if (contexto.viagemId != null && contem(texto, "quero comprar", "pode comprar", "vou comprar", "fechar a compra",
-                "quero reservar", "pode reservar", "quero essa", "quero esse", "fechar pedido"))
+        if (contexto.viagemId != null && contem(texto,
+                "quero comprar", "pode comprar", "vou comprar", "fechar a compra", "fazer a compra", "quero a compra",
+                "preparar a compra", "prepara a compra", "preparar compra", "prepara a reserva", "preparar a reserva",
+                "quero reservar", "pode reservar", "fazer a reserva", "fazer a reserva", "iniciar a compra",
+                "seguir para a compra", "ir para a compra", "pode preparar", "vamos comprar", "comprar essa",
+                "comprar essa viagem", "quero essa", "quero esse", "essa mesmo", "fechar pedido", "fechar a viagem"))
             return prepararCompra(contexto)
 
         // 4) assento
@@ -249,9 +253,11 @@ class InterpretadorLocal(private val motor: MotorLocal) {
         val novo = contexto.copy(viagemId = escolhida.id, etapa = "assentos")
         val detalhes = motor.detalhes(escolhida.id)
         val livres = detalhes?.assentos?.filter { it.disponivel }?.map { it.numero }.orEmpty()
+        val ocupados = detalhes?.assentos?.count { !it.disponivel } ?: 0
         return resposta(
             "Viagem das ${escolhida.partida}, ${escolhida.viaacao}, classe ${escolhida.classe}, ${escolhida.precoLabel}. " +
-                "Tem ${livres.size} assentos livres, por exemplo ${livres.take(5).joinToString(", ")}. Qual assento você quer?",
+                "Tem ${livres.size} assentos livres: ${listar(livres)}. " +
+                "Ocupados são $ocupados. Qual assento você quer?",
             "assentos", novo
         )
     }
@@ -264,7 +270,7 @@ class InterpretadorLocal(private val motor: MotorLocal) {
         val livres = detalhes.assentos.filter { it.disponivel }.map { it.numero }
         val ocupados = detalhes.assentos.count { !it.disponivel }
         return resposta(
-            "Tem ${livres.size} assentos livres nesta viagem, entre eles ${livres.take(8).joinToString(", ")}. " +
+            "Tem ${livres.size} assentos livres nesta viagem: ${listar(livres)}. " +
                 "Ocupados são $ocupados. Qual assento você quer?",
             "assentos", contexto
         )
@@ -314,7 +320,7 @@ class InterpretadorLocal(private val motor: MotorLocal) {
             resposta(
                 "Resumo: ${rascunho.origem} para ${rascunho.destino}, ${rascunho.partidaLabel}, assento " +
                     "${assentos.joinToString(", ")}, total ${rascunho.precoLabel}. Para concluir, diga: sim, confirmo.",
-                "nenhuma", novo
+                "revisao", novo
             )
         } catch (erro: ApiException) {
             resposta(erro.message ?: "Não consegui preparar a compra.", "nenhuma", contexto, ok = false)
@@ -601,6 +607,13 @@ class InterpretadorLocal(private val motor: MotorLocal) {
         LocalDate.now().plusDays(1) -> "amanhã"
         LocalDate.now().plusDays(2) -> "depois de amanhã"
         else -> "dia ${"%02d/%02d".format(data.dayOfMonth, data.monthValue)}"
+    }
+
+    /** Lista falada por extenso: "2, 3, 4 e 5" — a pessoa ouve todos os assentos livres, um por um. */
+    private fun listar(numeros: List<Int>): String = when {
+        numeros.isEmpty() -> "nenhum"
+        numeros.size == 1 -> "${numeros.first()}"
+        else -> numeros.dropLast(1).joinToString(", ") + " e " + numeros.last()
     }
 
     private fun soletrar(codigo: String): String = codigo.toCharArray().joinToString(" ")

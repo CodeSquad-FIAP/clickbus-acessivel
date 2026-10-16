@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -25,6 +26,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import br.fiap.clickbusacessivel.core.design.AppColors
@@ -81,9 +83,11 @@ fun SeatScreen(vm: AppViewModel, aoPreparar: () -> Unit) {
                 )
                 Spacer(Modifier.height(Dimens.space8))
                 GradeAssentos(viagem.assentos, vm.assentosEscolhidos.toSet()) { numero -> vm.alternarAssento(numero) }
+                Spacer(Modifier.height(Dimens.space12))
+                LegendaDosAssentos()
                 Spacer(Modifier.height(Dimens.space8))
                 Text(
-                    "Assento marcado como \"ocupado\" não pode ser escolhido — o estado nunca depende só da cor.",
+                    "Assento riscado está ocupado e não pode ser escolhido; o leitor de tela também anuncia o estado.",
                     style = MaterialTheme.typography.bodySmall,
                     color = AppColors.InkMuted
                 )
@@ -111,6 +115,39 @@ fun SeatScreen(vm: AppViewModel, aoPreparar: () -> Unit) {
             }
         }
         Spacer(Modifier.height(Dimens.screenBottom))
+    }
+}
+
+/** Legenda: mostra os tres estados em quadradinhos, sem texto apertado dentro do assento. */
+@Composable
+private fun LegendaDosAssentos() {
+    Row(horizontalArrangement = Arrangement.spacedBy(Dimens.space16), verticalAlignment = Alignment.CenterVertically) {
+        ItemDaLegenda("Livre", MaterialTheme.colorScheme.surface, AppColors.Border, AppColors.Ink, false)
+        ItemDaLegenda("Ocupado", AppColors.Divider, AppColors.Border, AppColors.InkMuted, true)
+        ItemDaLegenda("Escolhido", MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onPrimary, false)
+    }
+}
+
+@Composable
+private fun ItemDaLegenda(
+    rotulo: String,
+    fundo: androidx.compose.ui.graphics.Color,
+    borda: androidx.compose.ui.graphics.Color,
+    corDoTexto: androidx.compose.ui.graphics.Color,
+    riscado: Boolean
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier
+                .size(Dimens.space24)
+                .background(fundo, RoundedCornerShape(Dimens.radiusSmall))
+                .border(Dimens.borderThin, borda, RoundedCornerShape(Dimens.radiusSmall)),
+            contentAlignment = Alignment.Center
+        ) {
+            Text("1", style = MaterialTheme.typography.labelSmall, color = corDoTexto, textDecoration = if (riscado) TextDecoration.LineThrough else null)
+        }
+        Spacer(Modifier.width(Dimens.space4))
+        Text(rotulo, style = MaterialTheme.typography.bodySmall, color = AppColors.InkMuted)
     }
 }
 
@@ -150,9 +187,10 @@ private fun GradeAssentos(assentos: List<Assento>, escolhidos: Set<Int>, aoAlter
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = if (assento.disponivel) "${assento.numero}" else "${assento.numero}\n ocupado",
+                            text = "${assento.numero}",
                             style = MaterialTheme.typography.labelMedium,
                             textAlign = TextAlign.Center,
+                            textDecoration = if (assento.disponivel) null else TextDecoration.LineThrough,
                             color = when {
                                 !assento.disponivel -> AppColors.InkMuted
                                 escolhido -> MaterialTheme.colorScheme.onPrimary
