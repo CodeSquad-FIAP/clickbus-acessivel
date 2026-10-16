@@ -61,3 +61,10 @@ data class ResultadoFerramenta(val nome: String, val ok: Boolean, val mensagemEr
 data class CotacaoCancelamento(
     val taxaPercentual: Int, val taxaLabel: String, val reembolsoLabel: String, val explicacao: String
 )
+
+/** Turno da conversa por voz: o que o assistente falou e o que a tela deve abrir. */
+data class RespostaInterpretada(
+    val fala: String, val acao: String, val ok: Boolean, val contexto: String?,
+    val origemId: String?, val destinoId: String?, val data: String?, val passageiros: Int?,
+    val viagemId: String?, val reservaId: String?, val assentos: List<Int>
+)

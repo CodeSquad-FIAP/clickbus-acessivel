@@ -114,7 +114,7 @@ public class VoiceService
                     {
                         disponivel = false,
                         mensagem = "Neste prototipo nao existe canal de atendimento real. Posso continuar te ajudando por voz ou pela tela.",
-                        alternativa = "Guichê de atendimento do terminal (orientacao simulada)."
+                        alternativa = "Guichê de atendimento do terminal."
                     });
 
                 default:

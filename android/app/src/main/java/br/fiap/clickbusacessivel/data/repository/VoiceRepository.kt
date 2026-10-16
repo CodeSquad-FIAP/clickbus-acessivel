@@ -1,12 +1,15 @@
 package br.fiap.clickbusacessivel.data.repository
 
 import br.fiap.clickbusacessivel.data.mapper.paraModelo
+import br.fiap.clickbusacessivel.data.remote.dto.InterpretarResponseDto
 import br.fiap.clickbusacessivel.data.remote.ApiClient
 import br.fiap.clickbusacessivel.data.remote.dto.ToolCallRequest
 import br.fiap.clickbusacessivel.data.remote.dto.ToolCallResponse
+import br.fiap.clickbusacessivel.data.remote.dto.InterpretarRequest
 import br.fiap.clickbusacessivel.data.remote.dto.VoiceSessionDto
 import br.fiap.clickbusacessivel.domain.ApiException
 import br.fiap.clickbusacessivel.domain.model.ResultadoFerramenta
+import br.fiap.clickbusacessivel.domain.model.RespostaInterpretada
 import br.fiap.clickbusacessivel.domain.model.SessaoVoz
 
 /**
@@ -20,6 +23,15 @@ class VoiceRepository(private val api: ApiClient) {
     suspend fun criarSessao(): SessaoVoz =
         api.json.decodeFromString<VoiceSessionDto>(api.post("/api/voice/session", "{}", autenticado = true))
             .paraModelo()
+
+    /**
+     * Um turno da conversa no servidor: e ele que entende o pedido, executa as ferramentas de verdade
+     * (busca, assentos, reserva, compra, bilhete, embarque) e devolve o que falar. Sem chave nenhuma.
+     */
+    suspend fun interpretar(texto: String, contexto: String?): RespostaInterpretada =
+        api.json.decodeFromString<br.fiap.clickbusacessivel.data.remote.dto.InterpretarResponseDto>(
+            api.post("/api/voice/interpretar", api.json.encodeToString(InterpretarRequest(texto, contexto)), autenticado = true)
+        ).paraModelo()
 
     suspend fun enviarSdp(url: String, credencialEfemera: String, sdp: String): String =
         api.postSdp(url, credencialEfemera, sdp)

@@ -12,6 +12,7 @@ import io.ktor.client.plugins.defaultRequest
 import io.ktor.client.request.header
 import io.ktor.client.request.request
 import io.ktor.client.request.setBody
+import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
@@ -64,6 +65,12 @@ class ApiClient(
         install(HttpTimeout) { requestTimeoutMillis = 25_000 }
     }
 
+    /**
+     * Quando o token expira (por exemplo, o servidor foi reiniciado), o app entra de novo sozinho e
+     * repete a chamada uma vez: a pessoa nunca fica presa numa tela de "sessão expirou".
+     */
+    var renovarSessao: (suspend () -> Boolean)? = null
+
     fun definirToken(novo: String?) { token = novo }
     fun tokenAtual(): String? = token
 
@@ -114,7 +121,20 @@ class ApiClient(
     }
 
     private suspend fun executar(metodo: HttpMethod, path: String, corpoJson: String?, autenticado: Boolean): String {
-        val resposta = try {
+        var resposta = requisitar(metodo, path, corpoJson, autenticado)
+
+        if (resposta.status.value == 401 && autenticado && renovarSessao != null) {
+            val renovou = runCatching { renovarSessao?.invoke() == true }.getOrDefault(false)
+            if (renovou) resposta = requisitar(metodo, path, corpoJson, autenticado)
+        }
+
+        val texto = resposta.bodyAsText()
+        if (resposta.status.value >= 400) throw traduzirErro(resposta.status.value, texto)
+        return texto
+    }
+
+    private suspend fun requisitar(metodo: HttpMethod, path: String, corpoJson: String?, autenticado: Boolean): HttpResponse =
+        try {
             client.request(path) {
                 method = metodo
                 if (autenticado) token?.let { header(HttpHeaders.Authorization, "Bearer $it") }
@@ -130,11 +150,6 @@ class ApiClient(
                 status = 0
             )
         }
-
-        val texto = resposta.bodyAsText()
-        if (resposta.status.value >= 400) throw traduzirErro(resposta.status.value, texto)
-        return texto
-    }
 
     fun traduzirErro(status: Int, corpo: String): ApiException {
         val detalhe = runCatching { json.decodeFromString<ProblemDetails>(corpo) }.getOrNull()

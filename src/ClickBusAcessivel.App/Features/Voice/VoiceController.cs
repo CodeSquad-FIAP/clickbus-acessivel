@@ -10,6 +10,8 @@ namespace ClickBusAcessivel.App.Features.Voice;
 
 public sealed record ToolCallBody(string? Name, string? Arguments);
 
+public sealed record InterpretarBody(string? Texto, string? Contexto);
+
 [ApiController]
 [Route("api/voice")]
 [Authorize]
@@ -17,11 +19,40 @@ public class VoiceController : ControllerBase
 {
     private readonly VoiceService _voice;
     private readonly AuthService _auth;
+    private readonly InterpretadorDeVoz _interpretador;
 
-    public VoiceController(VoiceService voice, AuthService auth)
+    public VoiceController(VoiceService voice, AuthService auth, InterpretadorDeVoz interpretador)
     {
         _voice = voice;
         _auth = auth;
+        _interpretador = interpretador;
+    }
+
+    /// <summary>
+    /// Um turno da conversa SEM chave nenhuma: entende o pedido por regras, executa as ferramentas
+    /// (busca, assentos, reserva, compra, bilhete, embarque) e devolve o que falar + o que a tela faz.
+    /// O contexto volta no campo `contexto` e deve ser reenviado no proximo turno.
+    /// </summary>
+    [HttpPost("interpretar")]
+    public async Task<ActionResult<object>> Interpretar([FromBody] InterpretarBody body, CancellationToken ct)
+    {
+        var user = await _auth.GetAsync(CurrentUserId(), ct);
+        var contexto = ContextoDeVoz.Ler(body.Contexto);
+        var resposta = await _interpretador.InterpretarAsync(user.Id, body.Texto ?? string.Empty, contexto, ct);
+        return Ok(new
+        {
+            resposta.Fala,
+            resposta.Acao,
+            resposta.Ok,
+            contexto = resposta.Contexto.Serializar(),
+            origemId = resposta.Contexto.OrigemId,
+            destinoId = resposta.Contexto.DestinoId,
+            data = resposta.Contexto.Data,
+            passageiros = resposta.Contexto.Passageiros,
+            resposta.ViagemId,
+            resposta.ReservaId,
+            assentos = resposta.Assentos ?? resposta.Contexto.Assentos
+        });
     }
 
     /// <summary>

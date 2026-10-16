@@ -215,7 +215,7 @@ public class BookingService
             trip.Departure.ToString("dd/MM/yyyy 'às' HH:mm"),
             booking.Seats.Select(s => s.SeatNumber).OrderBy(n => n).ToList(),
             boarding is null ? "Consulte a plataforma no painel do terminal." : $"{boarding.Platform}, {boarding.Gate}. {boarding.Instructions}",
-            "Bilhete demonstrativo: nao vale embarque real.");
+            "Apresente este código no embarque e leve um documento com foto.");
     }
 
     private IQueryable<Booking> Query() => _db.Bookings.Include(b => b.Seats);

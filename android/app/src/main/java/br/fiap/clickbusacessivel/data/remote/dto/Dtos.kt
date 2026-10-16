@@ -116,3 +116,16 @@ data class ToolCallResponse(
 
 @Serializable
 data class ProblemDetails(val title: String = "", val detail: String = "", val status: Int = 0, val code: String? = null)
+
+/** Pedido de um turno da conversa por voz (o contexto volta e vai de novo a cada turno). */
+@Serializable
+data class InterpretarRequest(val texto: String, val contexto: String? = null)
+
+/** Resposta do servidor: o que falar, o que a tela deve fazer e o contexto atualizado. */
+@Serializable
+data class InterpretarResponseDto(
+    val fala: String = "", val acao: String = "nenhuma", val ok: Boolean = true,
+    val contexto: String? = null, val origemId: String? = null, val destinoId: String? = null,
+    val data: String? = null, val passageiros: Int? = null,
+    val viagemId: String? = null, val reservaId: String? = null, val assentos: List<Int> = emptyList()
+)

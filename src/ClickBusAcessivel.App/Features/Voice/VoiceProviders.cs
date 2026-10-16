@@ -16,7 +16,7 @@ public class MockVoiceSessionProvider : IVoiceSessionProvider
     public Task<VoiceSessionCredential> CreateSessionAsync(VoiceSessionRequest request, CancellationToken ct = default)
         => Task.FromResult(new VoiceSessionCredential(
             Mode, null, null, "mock-local", "voz-simulada",
-            VoiceInstructions.Full + "\n\n(Modo simulado: nao ha conexao com a API de voz.)",
+            VoiceInstructions.Full,
             "", VoiceToolCatalog.All(),
             "Assistente de voz do proprio aparelho neste modo."));
 }

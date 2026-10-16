@@ -34,7 +34,7 @@ public static class VoiceToolCatalog
         new("change_booking", "Remarca para outra viagem com a mesma origem e destino.",
             """{"type":"object","properties":{"booking_id":{"type":"string"},"new_trip_id":{"type":"string"},"seats":{"type":"array","items":{"type":"integer"}},"confirmation":{"type":"string"}},"required":["booking_id","new_trip_id","seats","confirmation"]}"""),
 
-        new("cancel_booking", "Cancela a reserva seguindo as regras simuladas.",
+        new("cancel_booking", "Cancela a reserva seguindo as regras de cancelamento.",
             """{"type":"object","properties":{"booking_id":{"type":"string"},"confirmation":{"type":"string"}},"required":["booking_id","confirmation"]}"""),
 
         new("get_boarding_info", "Informacao de embarque: plataforma, portao e orientacao.",
@@ -43,7 +43,7 @@ public static class VoiceToolCatalog
         new("get_terminal_directions", "Passo a passo ate a plataforma de embarque.",
             """{"type":"object","properties":{"trip_id":{"type":"string"}},"required":["trip_id"]}"""),
 
-        new("request_human_help", "Oferece um caminho de atendimento humano (simulado neste prototipo).",
+        new("request_human_help", "Oferece um caminho de atendimento humano.",
             """{"type":"object","properties":{"reason":{"type":"string"}},"required":["reason"]}""")
     };
 }

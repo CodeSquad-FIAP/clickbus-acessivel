@@ -148,6 +148,15 @@ class AppViewModel : ViewModel() {
     }
 
     var avisoVoz by mutableStateOf(""); private set
+
+    /** Contexto do ultimo turno da conversa (memoria curta devolvida pelo servidor). */
+    private var contextoVoz: String? = null
+
+    /** Tela que a conversa pediu para abrir; a navegacao consome e limpa. */
+    var rotaPedida by mutableStateOf<String?>(null)
+        private set
+
+    fun consumirRota() { rotaPedida = null }
     var erroConexao by mutableStateOf<String?>(null); private set
     var carregandoInicial by mutableStateOf(true); private set
 
@@ -353,11 +362,13 @@ class AppViewModel : ViewModel() {
         val novo = !prefs.speakResponses
         prefs = prefs.copy(speakResponses = novo)
         if (!novo) voz.parar()
+        salvarPreferenciasNoServidor()
     }
 
-    fun alternarTextoGrande() { prefs = prefs.copy(largeText = !prefs.largeText) }
-    fun alternarReduzirMovimento() { prefs = prefs.copy(reduceMotion = !prefs.reduceMotion) }
-    fun alternarEntradaPorVoz() { prefs = prefs.copy(preferVoiceInput = !prefs.preferVoiceInput) }
+    // Toda opcao vale na hora: muda na tela e ja vai para a conta, sem botao de salvar.
+    fun alternarTextoGrande() { prefs = prefs.copy(largeText = !prefs.largeText); salvarPreferenciasNoServidor() }
+    fun alternarReduzirMovimento() { prefs = prefs.copy(reduceMotion = !prefs.reduceMotion); salvarPreferenciasNoServidor() }
+    fun alternarEntradaPorVoz() { prefs = prefs.copy(preferVoiceInput = !prefs.preferVoiceInput); salvarPreferenciasNoServidor() }
 
     fun salvarPreferenciasNoServidor() {
         viewModelScope.launch {
@@ -388,46 +399,67 @@ class AppViewModel : ViewModel() {
      * No modo local (sem chave) este interpretador substitui a compreensao do modelo; com a chave
      * configurada, o proprio modelo conduz a conversa e chama as ferramentas no servidor.
      */
+    /**
+     * Um turno da conversa por voz. Quem entende o pedido e executa as ferramentas de verdade e o
+     * SERVIDOR (POST /api/voice/interpretar): ele busca, mostra assentos livres, prepara a reserva,
+     * pede a confirmacao exata, conclui a compra e devolve bilhete e embarque. Aqui apenas falamos a
+     * resposta e aplicamos o que a tela precisa abrir. Funciona sem chave nenhuma.
+     */
     fun processarComando(texto: String) {
-        val t = normalizar(texto)
-        if (t.isBlank()) return
-        voz.registrar(texto, doUsuario = true)
-        val resposta: String = when {
-            t.matches(Regex("^(sim confirmo|confirmo|pode confirmar)$")) -> {
-                confirmarCompra("sim, confirmo"); "Confirmando a compra agora."
-            }
-            t.contains("minhas viagens") || t.contains("meus bilhetes") -> {
-                carregarMinhasViagens(); "Buscando suas viagens."
-            }
-            t.contains("onde eu embarco") || t.contains("qual plataforma") || t.contains("plataforma") -> {
-                val id = reserva?.viagemId ?: detalhe?.id
-                if (id != null) { carregarEmbarque(id); "Vou verificar o embarque." }
-                else "Escolha uma viagem primeiro para eu informar o embarque."
-            }
-            t.contains("cancelar") || t.contains("cancela") -> {
-                val confirmada = minhasViagens.firstOrNull { it.status == "Confirmed" }
-                if (confirmada != null) { carregarCotacao(confirmada.id); "Vou mostrar as condições do cancelamento." }
-                else "Não encontrei viagem confirmada para cancelar."
-            }
-            t.contains("ajuda") -> "Posso buscar viagens, escolher assento, comprar, mostrar seu bilhete, dizer onde você embarca e cancelar."
-            else -> {
-                val trajeto = Regex("de ([a-z ]+?) para ([a-z ]+?)( amanha| hoje|$)")
-                    .find(t)
-                if (trajeto != null) {
-                    val origem = acharCidade(trajeto.groupValues[1])
-                    val destino = acharCidade(trajeto.groupValues[2])
-                    if (origem != null && destino != null) {
-                        origemId = origem.id
-                        destinoId = destino.id
-                        if (t.contains("amanha")) dataBusca = LocalDate.now().plusDays(1).toString()
-                        buscar()
-                        "Procurando viagens de ${origem.nome} para ${destino.nome}."
-                    } else "Não reconheci as cidades. Diga, por exemplo: de São Paulo para o Rio."
-                } else "Não entendi o pedido. Você pode dizer: quero ir de São Paulo para o Rio amanhã."
+        val limpo = texto.trim()
+        if (limpo.isEmpty()) return
+        voz.registrar(limpo, doUsuario = true)
+        viewModelScope.launch {
+            try {
+                val resposta = voiceRepo.interpretar(limpo, contextoVoz)
+                contextoVoz = resposta.contexto
+                voz.registrar(resposta.fala, doUsuario = false)
+                falar(resposta.fala)
+                aplicarAcaoDaVoz(resposta)
+            } catch (erro: Exception) {
+                val aviso = (erro as? ApiException)?.message ?: "Não consegui falar com o serviço agora."
+                voz.registrar(aviso, doUsuario = false)
+                voz.relatarErro(aviso)
             }
         }
-        voz.registrar(resposta, doUsuario = false)
-        falar(resposta)
+    }
+
+    /** Reflete na tela o que a conversa pediu: resultados, assentos, bilhete ou lista de viagens. */
+    private fun aplicarAcaoDaVoz(resposta: br.fiap.clickbusacessivel.domain.model.RespostaInterpretada) {
+        when (resposta.acao) {
+            "resultados" -> {
+                resposta.origemId?.let { origemId = it }
+                resposta.destinoId?.let { destinoId = it }
+                resposta.data?.let { dataBusca = it }
+                resposta.passageiros?.let { definirPassageiros(it) }
+                definirFiltroPeriodo(null)
+                buscar()
+                rotaPedida = "resultados"
+            }
+            "assentos" -> {
+                val viagem = resposta.viagemId ?: return
+                abrirViagem(viagem)
+                definirAssentosViaVoz(resposta.assentos)
+                rotaPedida = "assentos"
+            }
+            "bilhete" -> {
+                val viagem = resposta.viagemId
+                val reserva = resposta.reservaId
+                if (viagem != null && reserva != null) {
+                    carregarBilhete(viagem, reserva)
+                    rotaPedida = "bilhete"
+                }
+            }
+            "viagens" -> {
+                carregarMinhasViagens()
+                rotaPedida = "viagens"
+            }
+        }
+    }
+
+    /** Assentos escolhidos falando: a tela de assentos passa a mostrar exatamente esses. */
+    fun definirAssentosViaVoz(numeros: List<Int>) {
+        assentosEscolhidos = numeros.distinct().sorted()
     }
 
     private fun acharCidade(nome: String): Cidade? {
@@ -445,6 +477,10 @@ class AppViewModel : ViewModel() {
         .trim()
 
     init {
+        // Sessao expirada (ex.: servidor reiniciado): o app entra de novo sozinho, sem incomodar.
+        ServiceLocator.api.renovarSessao = {
+            runCatching { auth.entrar("demo@exemplo.com", "demo12345"); true }.getOrDefault(false)
+        }
         voz.aoTextoRecebido = { texto -> processarComando(texto) }
         iniciar()
     }

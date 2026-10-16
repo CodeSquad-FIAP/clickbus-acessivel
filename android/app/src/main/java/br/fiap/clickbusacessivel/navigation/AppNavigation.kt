@@ -24,6 +24,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,6 +33,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -87,6 +89,13 @@ fun AppNavigation(vm: AppViewModel) {
     // O modo voz ocupa a tela inteira: sem barra de título e sem barra de navegação, como um
     // ambiente de conversa dedicado (a saída é pelo X, no canto inferior).
     val ehModoVoz = rotaAtual == Rotas.VOZ
+
+    // A conversa por voz pode pedir uma tela (resultados, assentos, bilhete, viagens).
+    LaunchedEffect(vm.rotaPedida) {
+        val rota = vm.rotaPedida ?: return@LaunchedEffect
+        nav.navigate(rota) { launchSingleTop = true }
+        vm.consumirRota()
+    }
 
     Column(Modifier.fillMaxSize().background(AppColors.SurfaceMuted)) {
         if (!ehModoVoz) {

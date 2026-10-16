@@ -124,7 +124,11 @@ fun ProfileScreen(vm: AppViewModel) {
                     aoAlternar = { vm.alternarEntradaPorVoz() }
                 )
                 Spacer(Modifier.height(Dimens.space8))
-                BotaoSecundario("Salvar preferências na conta", { vm.salvarPreferenciasNoServidor() })
+                Text(
+                    "Suas escolhas valem na hora e ficam salvas na sua conta.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = AppColors.InkMuted
+                )
             }
         }
 

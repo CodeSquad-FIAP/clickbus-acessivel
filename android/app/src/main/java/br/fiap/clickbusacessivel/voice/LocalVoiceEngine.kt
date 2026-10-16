@@ -9,6 +9,7 @@ import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import java.util.Locale
 
 /**
@@ -26,6 +27,9 @@ class LocalVoiceEngine(private val contexto: Context) {
     private var pronto = false
     private var ouvindo = false
 
+    /** Chamado quando a fala termina de verdade (o loop da conversa continua so depois disso). */
+    private var aoTerminarDeFalar: (() -> Unit)? = null
+
     var falarAtivado: Boolean = true
 
     private fun noMain(bloco: () -> Unit) {
@@ -38,6 +42,13 @@ class LocalVoiceEngine(private val contexto: Context) {
                 pronto = status == TextToSpeech.SUCCESS
                 if (pronto) {
                     runCatching { sintetizador?.language = Locale("pt", "BR") }
+                    sintetizador?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                        override fun onStart(utteranceId: String?) = Unit
+                        override fun onDone(utteranceId: String?) { concluirFala() }
+                        @Deprecated("Assinatura antiga exigida pela API")
+                        override fun onError(utteranceId: String?) { concluirFala() }
+                        override fun onError(utteranceId: String?, errorCode: Int) { concluirFala() }
+                    })
                 }
             }
         }
@@ -94,6 +105,9 @@ class LocalVoiceEngine(private val contexto: Context) {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, "pt-BR")
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+            // Turnos mais rapidos: menos silencio exigido antes de considerar que a pessoa terminou.
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 900L)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 600L)
         }
         val inicio = runCatching { criado.startListening(intencao) }
         if (inicio.isFailure) {
@@ -120,12 +134,33 @@ class LocalVoiceEngine(private val contexto: Context) {
         else -> "Não consegui ouvir agora. Tente de novo ou use o texto."
     }
 
-    fun falar(texto: String) = noMain {
-        if (!falarAtivado || !pronto || texto.isBlank()) return@noMain
-        runCatching { sintetizador?.speak(texto, TextToSpeech.QUEUE_FLUSH, null, "resposta") }
+    /**
+     * Fala a resposta e avisa quando terminar (mesmo quando a fala esta desligada ou o sintetizador
+     * nao esta pronto), para a conversa continua voltar a ouvir sem depender de toque.
+     */
+    fun falar(texto: String, aoTerminar: (() -> Unit)? = null) = noMain {
+        if (!falarAtivado || !pronto || texto.isBlank()) {
+            principal.post { aoTerminar?.invoke() }
+            return@noMain
+        }
+        aoTerminarDeFalar = aoTerminar
+        val pedido = runCatching { sintetizador?.speak(texto, TextToSpeech.QUEUE_FLUSH, null, "resposta") }
+        if (pedido?.isFailure == true) principal.post { concluirFala() }
+    }
+
+    private fun concluirFala() {
+        val aviso = aoTerminarDeFalar
+        aoTerminarDeFalar = null
+        aviso?.invoke()
     }
 
     fun pararFala() = noMain { runCatching { sintetizador?.stop() } }
+
+    /** Interrompe a escuta em andamento (usado quando a conversa e encerrada). */
+    fun cancelarEscuta() = noMain {
+        ouvindo = false
+        runCatching { reconhecedor?.cancel() }
+    }
 
     fun encerrar() = noMain {
         runCatching { reconhecedor?.destroy() }

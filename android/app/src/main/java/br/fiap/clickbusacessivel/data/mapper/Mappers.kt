@@ -10,6 +10,7 @@ import br.fiap.clickbusacessivel.data.remote.dto.TripDetailsDto
 import br.fiap.clickbusacessivel.data.remote.dto.TripOptionDto
 import br.fiap.clickbusacessivel.data.remote.dto.UserDto
 import br.fiap.clickbusacessivel.data.remote.dto.VoiceSessionDto
+import br.fiap.clickbusacessivel.data.remote.dto.InterpretarResponseDto
 import br.fiap.clickbusacessivel.domain.model.Assento
 import br.fiap.clickbusacessivel.domain.model.Bilhete
 import br.fiap.clickbusacessivel.domain.model.Cidade
@@ -18,6 +19,7 @@ import br.fiap.clickbusacessivel.domain.model.DetalheViagem
 import br.fiap.clickbusacessivel.domain.model.Embarque
 import br.fiap.clickbusacessivel.domain.model.EsquemaFerramenta
 import br.fiap.clickbusacessivel.domain.model.Reserva
+import br.fiap.clickbusacessivel.domain.model.RespostaInterpretada
 import br.fiap.clickbusacessivel.domain.model.SessaoVoz
 import br.fiap.clickbusacessivel.domain.model.Usuario
 import br.fiap.clickbusacessivel.domain.model.ViagemOpcao
@@ -70,4 +72,10 @@ fun RefundQuote.paraModelo(emReais: (Double) -> String) = CotacaoCancelamento(
     taxaLabel = emReais(feeBrl),
     reembolsoLabel = emReais(refundBrl),
     explicacao = explanation
+)
+
+fun InterpretarResponseDto.paraModelo() = RespostaInterpretada(
+    fala = fala, acao = acao, ok = ok, contexto = contexto,
+    origemId = origemId, destinoId = destinoId, data = data, passageiros = passageiros,
+    viagemId = viagemId, reservaId = reservaId, assentos = assentos
 )

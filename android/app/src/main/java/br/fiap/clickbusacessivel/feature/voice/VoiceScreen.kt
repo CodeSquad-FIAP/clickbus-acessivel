@@ -67,7 +67,9 @@ fun VoiceScreen(vm: AppViewModel) {
 
     val falaDoUsuario = falas.lastOrNull { it.doUsuario }
     val resposta = falas.lastOrNull { !it.doUsuario }
-    val semVozDisponivel = estado == EstadoVoz.ERRO
+    // Atalhos tocaveis: aparecem quando a conversa esta parada ou quando o microfone falhou —
+    // e o caminho sem fala, sem precisar de teclado.
+    val mostrarAtalhos = estado == EstadoVoz.DESLIGADO || estado == EstadoVoz.ERRO
 
     Box(
         Modifier
@@ -148,7 +150,7 @@ fun VoiceScreen(vm: AppViewModel) {
             Spacer(Modifier.weight(1f))
 
             // Atalhos so quando nao da para falar: mantem a tela limpa no uso normal.
-            if (semVozDisponivel) {
+            if (mostrarAtalhos) {
                 LazyRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Dimens.space8)) {
                     items(
                         listOf(

@@ -53,7 +53,9 @@ fun MyTripsScreen(vm: AppViewModel, aoVerBilhete: (String, String) -> Unit) {
             FaixaAviso(vm.mensagemSucesso!!, TipoAviso.SUCESSO)
             Spacer(Modifier.height(Dimens.space12))
         }
-        if (vm.erroViagens != null) {
+        // O erro aparece UMA vez: aqui so quando ja existem viagens na tela; sem viagens,
+        // o proprio bloco de erro abaixo traz a mensagem e a acao de tentar de novo.
+        if (vm.erroViagens != null && vm.minhasViagens.isNotEmpty()) {
             FaixaAviso(vm.erroViagens!!, TipoAviso.ERRO)
             Spacer(Modifier.height(Dimens.space12))
         }
@@ -74,8 +76,6 @@ fun MyTripsScreen(vm: AppViewModel, aoVerBilhete: (String, String) -> Unit) {
             }
         }
 
-        Spacer(Modifier.height(Dimens.space8))
-        BotaoSecundario("Atualizar lista", { vm.carregarMinhasViagens() })
         Spacer(Modifier.height(Dimens.screenBottom))
     }
 }

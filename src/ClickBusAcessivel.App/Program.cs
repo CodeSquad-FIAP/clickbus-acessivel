@@ -64,6 +64,8 @@ builder.Services.AddSingleton<IVoiceSessionProvider>(sp =>
             sp.GetRequiredService<IHttpClientFactory>(), key!, sp.GetRequiredService<ILogger<OpenAiRealtimeVoiceProvider>>());
 });
 builder.Services.AddScoped<VoiceService>();
+// Interpretador local (sem chave): faz a conversa funcionar em qualquer aparelho.
+builder.Services.AddScoped<InterpretadorDeVoz>();
 
 var app = builder.Build();
 
