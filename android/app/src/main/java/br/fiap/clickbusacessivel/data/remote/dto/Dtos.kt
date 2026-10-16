@@ -129,3 +129,11 @@ data class InterpretarResponseDto(
     val data: String? = null, val passageiros: Int? = null,
     val viagemId: String? = null, val reservaId: String? = null, val assentos: List<Int> = emptyList()
 )
+
+/** Resposta da transcricao no servidor: sem chave configurada, `disponivel` vem falso. */
+@Serializable
+data class TranscricaoResponseDto(val disponivel: Boolean = false, val texto: String? = null)
+
+/** Como a voz esta configurada no servidor (qual cerebro e se ha transcricao gratuita). */
+@Serializable
+data class VoiceStatusDto(val mode: String = "simulado", val simulated: Boolean = true, val cerebro: String = "regras", val transcricao: Boolean = false)

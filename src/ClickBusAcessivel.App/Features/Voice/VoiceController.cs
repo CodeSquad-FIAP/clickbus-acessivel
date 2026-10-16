@@ -19,13 +19,33 @@ public class VoiceController : ControllerBase
 {
     private readonly VoiceService _voice;
     private readonly AuthService _auth;
-    private readonly InterpretadorDeVoz _interpretador;
+    private readonly ICerebroDeVoz _interpretador;
+    private readonly ITranscritorDeVoz _transcritor;
 
-    public VoiceController(VoiceService voice, AuthService auth, InterpretadorDeVoz interpretador)
+    public VoiceController(VoiceService voice, AuthService auth, ICerebroDeVoz interpretador, ITranscritorDeVoz transcritor)
     {
         _voice = voice;
         _auth = auth;
         _interpretador = interpretador;
+        _transcritor = transcritor;
+    }
+
+    /// <summary>
+    /// Recebe o audio gravado no aparelho e devolve o texto (Whisper gratuito da Groq). Sem chave
+    /// configurada, responde `disponivel: false` e o app segue usando o reconhecedor do proprio aparelho.
+    /// </summary>
+    [HttpPost("ouvir")]
+    public async Task<ActionResult<object>> Ouvir(CancellationToken ct)
+    {
+        if (!_transcritor.Disponivel) return Ok(new { disponivel = false, texto = (string?)null });
+
+        using var memoria = new MemoryStream();
+        await Request.Body.CopyToAsync(memoria, ct);
+        var audio = memoria.ToArray();
+        if (audio.Length < 3200) return Ok(new { disponivel = true, texto = (string?)null });
+
+        var texto = await _transcritor.TranscreverAsync(audio, Request.ContentType ?? "audio/wav", ct);
+        return Ok(new { disponivel = true, texto });
     }
 
     /// <summary>
@@ -79,7 +99,7 @@ public class VoiceController : ControllerBase
     }
 
     [HttpGet("status")]
-    public ActionResult<object> Status() => Ok(new { mode = _voice.Mode, simulated = _voice.IsSimulated });
+    public ActionResult<object> Status() => Ok(new { mode = _voice.Mode, simulated = _voice.IsSimulated, cerebro = _interpretador.Nome, transcricao = _transcritor.Disponivel });
 
     /// <summary>
     /// Executa uma ferramenta pedida pela conversa. Toda validacao e autorizacao acontece aqui.

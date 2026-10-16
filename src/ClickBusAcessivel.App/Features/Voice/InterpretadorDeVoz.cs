@@ -17,8 +17,10 @@ namespace ClickBusAcessivel.App.Features.Voice;
 /// mesmo sem nenhuma chave configurada. Quando existe uma chave de modelo configurada, o mesmo
 /// endpoint pode usar o modelo (ver ProvedoresDeCerebro) — a conversa fica mais solta, o resultado igual.
 /// </summary>
-public class InterpretadorDeVoz
+public class InterpretadorDeVoz : ICerebroDeVoz
 {
+    public string Nome => "regras";
+
     private readonly VoiceService _voz;
     private readonly AppDbContext _db;
     private readonly ILogger<InterpretadorDeVoz> _log;

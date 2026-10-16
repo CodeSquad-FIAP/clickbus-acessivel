@@ -8,6 +8,7 @@ import br.fiap.clickbusacessivel.data.repository.TripsRepository
 import br.fiap.clickbusacessivel.data.repository.VoiceRepository
 import br.fiap.clickbusacessivel.domain.model.SessaoVoz
 import br.fiap.clickbusacessivel.voice.GeminiVoiceClient
+import br.fiap.clickbusacessivel.voice.GravadorDeVoz
 import br.fiap.clickbusacessivel.voice.LocalVoiceEngine
 import br.fiap.clickbusacessivel.voice.MotorDeVozTempoReal
 import br.fiap.clickbusacessivel.voice.RealtimeVoiceClient
@@ -33,6 +34,7 @@ object ServiceLocator {
     private var realtime: MotorDeVozTempoReal? = null
     private var gemini: MotorDeVozTempoReal? = null
     private var local: LocalVoiceEngine? = null
+    private var gravador: GravadorDeVoz? = null
 
     fun init(context: Context) {
         if (::api.isInitialized) return
@@ -45,6 +47,7 @@ object ServiceLocator {
         realtime = RealtimeVoiceClient(app, voiceRepo, escopo)   // OpenAI Realtime (WebRTC, pago)
         gemini = GeminiVoiceClient(app, voiceRepo, escopo)       // Gemini Live (WebSocket, gratuito)
         local = LocalVoiceEngine(app)
+        gravador = GravadorDeVoz(app)
         voice = VoiceController(escopo)
     }
 
@@ -52,8 +55,8 @@ object ServiceLocator {
      * Define o modo de voz com base na sessao devolvida pelo backend: Gemini Live quando a sessao
      * vem do provedor gratuito, OpenAI Realtime quando vier da Realtime API, voz do aparelho sem chave.
      */
-    fun configurarVoz(sessao: SessaoVoz) {
+    fun configurarVoz(sessao: SessaoVoz, transcricaoNoServidor: Boolean = false) {
         val motorTempoReal = if (sessao.modo.contains("gemini", ignoreCase = true)) gemini else realtime
-        voice.configurar(sessao, motorTempoReal, local)
+        voice.configurar(sessao, motorTempoReal, local, gravador, transcricaoNoServidor)
     }
 }

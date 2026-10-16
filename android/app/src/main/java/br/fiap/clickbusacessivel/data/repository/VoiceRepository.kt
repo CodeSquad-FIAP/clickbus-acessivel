@@ -6,6 +6,8 @@ import br.fiap.clickbusacessivel.data.remote.ApiClient
 import br.fiap.clickbusacessivel.data.remote.dto.ToolCallRequest
 import br.fiap.clickbusacessivel.data.remote.dto.ToolCallResponse
 import br.fiap.clickbusacessivel.data.remote.dto.InterpretarRequest
+import br.fiap.clickbusacessivel.data.remote.dto.TranscricaoResponseDto
+import br.fiap.clickbusacessivel.data.remote.dto.VoiceStatusDto
 import br.fiap.clickbusacessivel.data.remote.dto.VoiceSessionDto
 import br.fiap.clickbusacessivel.domain.ApiException
 import br.fiap.clickbusacessivel.domain.model.ResultadoFerramenta
@@ -32,6 +34,14 @@ class VoiceRepository(private val api: ApiClient) {
         api.json.decodeFromString<br.fiap.clickbusacessivel.data.remote.dto.InterpretarResponseDto>(
             api.post("/api/voice/interpretar", api.json.encodeToString(InterpretarRequest(texto, contexto)), autenticado = true)
         ).paraModelo()
+
+    /** Manda o audio gravado para o servidor transcrever (Whisper gratuito). Null quando nao ha chave. */
+    suspend fun ouvir(audioWav: ByteArray): String? =
+        api.json.decodeFromString<TranscricaoResponseDto>(api.postBytes("/api/voice/ouvir", audioWav)).texto
+
+    /** Como o servidor esta configurado: qual cerebro e se a transcricao gratuita esta ligada. */
+    suspend fun status(): VoiceStatusDto =
+        api.json.decodeFromString<VoiceStatusDto>(api.get("/api/voice/status", autenticado = true))
 
     suspend fun enviarSdp(url: String, credencialEfemera: String, sdp: String): String =
         api.postSdp(url, credencialEfemera, sdp)

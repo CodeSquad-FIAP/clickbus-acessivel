@@ -83,6 +83,10 @@ class ApiClient(
     suspend fun put(path: String, corpoJson: String? = null, autenticado: Boolean = false): String =
         executar(HttpMethod.Put, path, corpoJson, autenticado)
 
+    /** Envia bytes crus (audio gravado no aparelho) — usado pela transcricao no servidor. */
+    suspend fun postBytes(path: String, bytes: ByteArray, tipo: String = "audio/wav", autenticado: Boolean = true): String =
+        executar(HttpMethod.Post, path, null, autenticado, tipo, bytes)
+
     /**
      * Troca de SDP com a OpenAI Realtime API (`/v1/realtime/calls`): texto puro, autenticado pela
      * credencial efemera. Fica aqui para que nenhuma outra camada fale HTTP direto.
@@ -120,12 +124,12 @@ class ApiClient(
         return "$path?$query"
     }
 
-    private suspend fun executar(metodo: HttpMethod, path: String, corpoJson: String?, autenticado: Boolean): String {
-        var resposta = requisitar(metodo, path, corpoJson, autenticado)
+    private suspend fun executar(metodo: HttpMethod, path: String, corpoJson: String?, autenticado: Boolean, tipo: String = "application/json", bytes: ByteArray? = null): String {
+        var resposta = requisitar(metodo, path, corpoJson, autenticado, tipo, bytes)
 
         if (resposta.status.value == 401 && autenticado && renovarSessao != null) {
             val renovou = runCatching { renovarSessao?.invoke() == true }.getOrDefault(false)
-            if (renovou) resposta = requisitar(metodo, path, corpoJson, autenticado)
+            if (renovou) resposta = requisitar(metodo, path, corpoJson, autenticado, tipo, bytes)
         }
 
         val texto = resposta.bodyAsText()
@@ -133,14 +137,23 @@ class ApiClient(
         return texto
     }
 
-    private suspend fun requisitar(metodo: HttpMethod, path: String, corpoJson: String?, autenticado: Boolean): HttpResponse =
+    private suspend fun requisitar(
+        metodo: HttpMethod, path: String, corpoJson: String?, autenticado: Boolean,
+        tipo: String = "application/json", bytes: ByteArray? = null
+    ): HttpResponse =
         try {
             client.request(path) {
                 method = metodo
                 if (autenticado) token?.let { header(HttpHeaders.Authorization, "Bearer $it") }
-                if (corpoJson != null) {
-                    contentType(ContentType.Application.Json)
-                    setBody(corpoJson)
+                when {
+                    bytes != null -> {
+                        contentType(ContentType.parse(tipo))
+                        setBody(bytes)
+                    }
+                    corpoJson != null -> {
+                        contentType(ContentType.Application.Json)
+                        setBody(corpoJson)
+                    }
                 }
             }
         } catch (erro: Exception) {

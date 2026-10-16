@@ -2,6 +2,7 @@ package br.fiap.clickbusacessivel.voice
 
 import br.fiap.clickbusacessivel.domain.model.SessaoVoz
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -10,20 +11,27 @@ import kotlinx.coroutines.launch
 
 /**
  * Controla a conversa por voz e decide o modo em tempo de execucao:
- *  - TEMPO_REAL quando o servidor devolve credencial efemera (a conversa segue sozinha, com barge-in);
- *  - LOCAL (sem chave nenhuma) quando a voz e a do proprio aparelho.
+ *  - TEMPO_REAL quando o servidor devolve credencial efemera (Gemini/OpenAI);
+ *  - LOCAL (sem chave) quando a voz e do aparelho, com duas formas de ouvir:
+ *      . COM transcricao no servidor (Whisper gratuito): grava um turno, para sozinho no silencio,
+ *        manda o audio e recebe o texto. E o caminho mais parecido com conversa de verdade;
+ *      . SEM transcricao: usa o reconhecedor do proprio aparelho.
  *
- * No modo LOCAL a conversa e CONTINUA: a pessoa toca uma vez no circulo, fala, ouve a resposta e o
- * microfone volta sozinho, como em uma conversa de verdade. Tocar de novo encerra.
+ * Nos dois casos a conversa e CONTINUA: fala, ouve a resposta e o microfone volta sozinho.
  */
 class VoiceController(private val escopo: CoroutineScope) {
     private var motor: MotorDeVozTempoReal? = null
     private var local: LocalVoiceEngine? = null
+    private var gravador: GravadorDeVoz? = null
+    private var transcricaoNoServidor = false
 
-    /** Conversa em andamento (o microfone volta sozinho depois de cada resposta). */
     private var conversaContinua = false
     private var falhasSeguidas = 0
     private val maxFalhasSeguidas = 3
+    private var turno: Job? = null
+
+    /** Converte o audio gravado em texto (dado pela camada de dados, que fala com o servidor). */
+    var aoTranscrever: (suspend (ByteArray) -> String?)? = null
 
     private val _estado = MutableStateFlow(EstadoVoz.DESLIGADO)
     val estado: StateFlow<EstadoVoz> = _estado.asStateFlow()
@@ -39,11 +47,18 @@ class VoiceController(private val escopo: CoroutineScope) {
 
     private var sessao: SessaoVoz? = null
 
-    /** Prepara o motor conforme a sessao devolvida pelo backend (chamado uma vez ao entrar no app). */
-    fun configurar(sessao: SessaoVoz, motorTempoReal: MotorDeVozTempoReal?, localEngine: LocalVoiceEngine?) {
+    fun configurar(
+        sessao: SessaoVoz,
+        motorTempoReal: MotorDeVozTempoReal?,
+        localEngine: LocalVoiceEngine?,
+        gravadorVoz: GravadorDeVoz? = null,
+        comTranscricaoNoServidor: Boolean = false
+    ) {
         this.sessao = sessao
         motor = motorTempoReal
         local = localEngine
+        gravador = gravadorVoz
+        transcricaoNoServidor = comTranscricaoNoServidor
         local?.let {
             it.preparar()
             it.falarAtivado = true
@@ -76,6 +91,34 @@ class VoiceController(private val escopo: CoroutineScope) {
     }
 
     private fun ouvirAgora() {
+        if (!conversaContinua) return
+        if (transcricaoNoServidor && gravador != null && aoTranscrever != null) escutarComServidor() else escutarComAparelho()
+    }
+
+    /** Grava o turno no aparelho, transcreve no servidor e entrega o texto (caminho preferido). */
+    private fun escutarComServidor() {
+        _erro.value = null
+        _estado.value = EstadoVoz.OUVINDO
+        turno = escopo.launch {
+            val wav = runCatching { gravador?.gravarTurno { _estado.value = EstadoVoz.OUVINDO } }.getOrNull()
+            if (wav == null) {
+                falhou("Não ouvi nada. Pode falar de novo.")
+                return@launch
+            }
+            _estado.value = EstadoVoz.PROCESSANDO
+            val texto = runCatching { aoTranscrever?.invoke(wav) }.getOrNull()
+            if (texto.isNullOrBlank()) {
+                falhou("Não entendi o que foi dito.")
+                return@launch
+            }
+            falhasSeguidas = 0
+            registrar(texto, doUsuario = true)
+            aoTextoRecebido?.invoke(texto)
+        }
+    }
+
+    /** Usa o reconhecedor do proprio aparelho (sem chave de transcricao). */
+    private fun escutarComAparelho() {
         local?.ouvir(
             aoTexto = { texto ->
                 falhasSeguidas = 0
@@ -83,30 +126,35 @@ class VoiceController(private val escopo: CoroutineScope) {
                 aoTextoRecebido?.invoke(texto)
             },
             aoEstado = { estado -> _estado.value = estado },
-            aoErro = { mensagem ->
-                falhasSeguidas++
-                if (conversaContinua && falhasSeguidas < maxFalhasSeguidas) {
-                    // Não entendi uma vez? A conversa não morre: espera um instante e ouve de novo.
-                    _erro.value = mensagem
-                    _estado.value = EstadoVoz.OUVINDO
-                    escopo.launch {
-                        delay(900)
-                        if (conversaContinua) {
-                            _erro.value = null
-                            ouvirAgora()
-                        }
-                    }
-                } else {
-                    conversaContinua = false
-                    _erro.value = "$mensagem Você também pode tocar em um atalho aqui embaixo."
-                    _estado.value = EstadoVoz.ERRO
+            aoErro = { mensagem -> falhou(mensagem) }
+        )
+    }
+
+    /** Não entendi não encerra a conversa: espera um instante e ouve de novo (até 3 vezes). */
+    private fun falhou(mensagem: String) {
+        if (!conversaContinua) return
+        falhasSeguidas++
+        _erro.value = mensagem
+        if (falhasSeguidas < maxFalhasSeguidas) {
+            _estado.value = EstadoVoz.OUVINDO
+            escopo.launch {
+                delay(900)
+                if (conversaContinua) {
+                    _erro.value = null
+                    ouvirAgora()
                 }
             }
-        )
+        } else {
+            conversaContinua = false
+            _erro.value = "$mensagem Você também pode tocar em um atalho aqui embaixo."
+            _estado.value = EstadoVoz.ERRO
+        }
     }
 
     private fun encerrarConversaLocal() {
         conversaContinua = false
+        turno?.cancel()
+        gravador?.cancelar()
         local?.cancelarEscuta()
         local?.pararFala()
         _estado.value = EstadoVoz.DESLIGADO
@@ -135,13 +183,11 @@ class VoiceController(private val escopo: CoroutineScope) {
     /** Mostra na tela um problema vindo da conversa (ex.: serviço fora do ar). */
     fun relatarErro(mensagem: String) {
         _erro.value = mensagem
+        if (conversaContinua) { conversaContinua = false }
         _estado.value = EstadoVoz.ERRO
     }
 
-    /**
-     * Fala a resposta e, quando a fala termina de verdade, volta a ouvir — assim a conversa flui
-     * sem precisar tocar no círculo a cada frase.
-     */
+    /** Fala a resposta e, quando a fala termina de verdade, volta a ouvir (conversa continua). */
     fun falarResposta(texto: String) {
         _estado.value = EstadoVoz.FALANDO
         val motorLocal = local
@@ -164,6 +210,8 @@ class VoiceController(private val escopo: CoroutineScope) {
 
     fun parar() {
         conversaContinua = false
+        turno?.cancel()
+        gravador?.cancelar()
         motor?.encerrar()
         local?.cancelarEscuta()
         local?.pararFala()
@@ -172,6 +220,8 @@ class VoiceController(private val escopo: CoroutineScope) {
 
     fun encerrar() {
         conversaContinua = false
+        turno?.cancel()
+        gravador?.cancelar()
         motor?.encerrar()
         local?.cancelarEscuta()
         local?.encerrar()

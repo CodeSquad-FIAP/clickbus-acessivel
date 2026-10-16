@@ -139,10 +139,17 @@ class AppViewModel : ViewModel() {
         mensagemSucesso = "Sessão encerrada neste aparelho."
     }
 
+    /**
+     * Prepara a voz: cria a sessao, descobre se o servidor tem transcricao gratuita (Whisper) e
+     * liga o caminho de audio do aparelho para o servidor. Sem chave, tudo continua funcionando
+     * com a voz do proprio aparelho.
+     */
     private suspend fun prepararVoz() {
         if (!auth.temSessao()) return
         runCatching { voiceRepo.criarSessao() }.onSuccess { sessao ->
-            ServiceLocator.configurarVoz(sessao)
+            val transcricaoNoServidor = runCatching { voiceRepo.status().transcricao }.getOrDefault(false)
+            ServiceLocator.configurarVoz(sessao, transcricaoNoServidor)
+            voz.aoTranscrever = { audio -> runCatching { voiceRepo.ouvir(audio) }.getOrNull() }
             if (sessao.simulada && sessao.aviso.isNotBlank()) avisoVoz = sessao.aviso
         }
     }

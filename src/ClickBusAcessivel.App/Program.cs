@@ -64,8 +64,47 @@ builder.Services.AddSingleton<IVoiceSessionProvider>(sp =>
             sp.GetRequiredService<IHttpClientFactory>(), key!, sp.GetRequiredService<ILogger<OpenAiRealtimeVoiceProvider>>());
 });
 builder.Services.AddScoped<VoiceService>();
-// Interpretador local (sem chave): faz a conversa funcionar em qualquer aparelho.
+// Conversa: o modelo entra quando ha chave gratuita (Groq/OpenRouter/Ollama, todos compativeis com a
+// API da OpenAI); sem chave, ou se o modelo falhar, quem responde sao as regras locais. Nunca fica sem.
 builder.Services.AddScoped<InterpretadorDeVoz>();
+builder.Services.AddScoped<ICerebroDeVoz>(sp =>
+{
+    var config = sp.GetRequiredService<IConfiguration>();
+    var regras = sp.GetRequiredService<InterpretadorDeVoz>();
+
+    var chave = config["CEREBRO_API_KEY"]
+        ?? Environment.GetEnvironmentVariable("GROQ_API_KEY")
+        ?? Environment.GetEnvironmentVariable("OPENROUTER_API_KEY")
+        ?? Environment.GetEnvironmentVariable("CEREBRO_API_KEY");
+    if (string.IsNullOrWhiteSpace(chave)) return regras;
+
+    var urlPadrao = Environment.GetEnvironmentVariable("GROQ_API_KEY") is { Length: > 0 }
+        ? "https://api.groq.com/openai/v1"
+        : "https://openrouter.ai/api/v1";
+    var url = config["CEREBRO_URL"] ?? Environment.GetEnvironmentVariable("CEREBRO_URL") ?? urlPadrao;
+    var modelo = config["CEREBRO_MODELO"] ?? Environment.GetEnvironmentVariable("CEREBRO_MODELO")
+        ?? (url.Contains("groq") ? "llama-3.3-70b-versatile" : "meta-llama/llama-3.3-70b-instruct:free");
+
+    var cerebro = new CerebroDeModelo(
+        sp.GetRequiredService<VoiceService>(), sp.GetRequiredService<IHttpClientFactory>(), url, chave!, modelo,
+        sp.GetRequiredService<ILogger<CerebroDeModelo>>());
+    return new CerebroComReserva(cerebro, regras, sp.GetRequiredService<ILogger<CerebroComReserva>>());
+});
+builder.Services.AddScoped<ITranscritorDeVoz>(sp =>
+{
+    var config = sp.GetRequiredService<IConfiguration>();
+    var chave = config["TRANSCRICAO_API_KEY"]
+        ?? Environment.GetEnvironmentVariable("GROQ_API_KEY")
+        ?? Environment.GetEnvironmentVariable("OPENAI_API_KEY");
+    if (string.IsNullOrWhiteSpace(chave)) return new SemTranscritor();
+
+    var url = config["TRANSCRICAO_URL"] ?? Environment.GetEnvironmentVariable("TRANSCRICAO_URL")
+        ?? (Environment.GetEnvironmentVariable("GROQ_API_KEY") is { Length: > 0 } ? "https://api.groq.com/openai/v1" : "https://api.openai.com/v1");
+    var modelo = config["TRANSCRICAO_MODELO"] ?? Environment.GetEnvironmentVariable("TRANSCRICAO_MODELO")
+        ?? (url.Contains("groq") ? "whisper-large-v3-turbo" : "whisper-1");
+    return new WhisperTranscritor(sp.GetRequiredService<IHttpClientFactory>(), url, chave!, modelo,
+        sp.GetRequiredService<ILogger<WhisperTranscritor>>());
+});
 
 var app = builder.Build();
 
