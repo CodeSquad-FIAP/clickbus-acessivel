@@ -1,0 +1,108 @@
+:root {
+    --cor-texto: #14181f;
+    --cor-fundo: #ffffff;
+    --cor-primaria: #0b4f8a;
+    --cor-primaria-escura: #073a67;
+    --cor-destaque: #f2f7fb;
+    --cor-erro: #a4232b;
+    --cor-ok: #1c6b3c;
+    --escala-texto: 1;
+}
+
+html { font-size: calc(100% * var(--escala-texto)); }
+
+body {
+    background: var(--cor-fundo);
+    color: var(--cor-texto);
+    line-height: 1.6;
+    font-size: 1.0625rem;
+}
+
+/* Foco sempre visível e espesso: requisito de navegação por teclado. */
+a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible,
+textarea:focus-visible, summary:focus-visible, [tabindex]:focus-visible {
+    outline: 3px solid #b4531a;
+    outline-offset: 2px;
+}
+
+.pular-para-conteudo {
+    position: absolute;
+    left: -9999px;
+    top: 0;
+    background: #fff;
+    color: var(--cor-primaria);
+    padding: .75rem 1rem;
+    z-index: 1000;
+}
+.pular-para-conteudo:focus { left: 0; }
+
+.visualmente-oculto {
+    position: absolute;
+    width: 1px; height: 1px;
+    padding: 0; margin: -1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap; border: 0;
+}
+
+.cabecalho { background: var(--cor-primaria); color: #fff; padding: 1rem 0 1.25rem; }
+.cabecalho h1 { color: #fff; font-size: 1.75rem; margin: 0 0 .25rem; }
+.rotulo-prototipo { font-size: .9rem; margin: 0 0 .75rem; background: #ffffff22; display: inline-block; padding: .25rem .5rem; border-radius: 4px; }
+.subtitulo { margin: 0 0 1rem; }
+.barra-acessibilidade { display: flex; flex-wrap: wrap; gap: .5rem; }
+
+.botao-controle {
+    min-height: 44px;
+    background: #fff; color: var(--cor-primaria-escura);
+    border: 2px solid #fff; border-radius: 6px;
+    padding: .5rem .75rem; font-weight: 600; cursor: pointer;
+}
+.botao-controle[aria-pressed="true"] { background: #ffe9a8; border-color: #6d4c00; color: #3d2b00; }
+
+.principal { padding: 1.5rem 12px 4rem; }
+.bloco { border-bottom: 1px solid #d5dbe3; padding: 1.25rem 0 1.75rem; }
+.bloco h2 { font-size: 1.35rem; margin-bottom: .5rem; }
+
+.botao-grande { min-height: 48px; font-size: 1.0625rem; }
+.linha-botoes { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .75rem; }
+.campo { margin-bottom: 1rem; }
+.rotulo { font-weight: 700; display: block; margin-bottom: .25rem; }
+.ajuda { color: #414a56; font-size: .95rem; margin: .25rem 0 0; }
+.estado { font-weight: 600; margin-top: .5rem; }
+.status-visual { font-weight: 700; padding: .5rem 0; }
+
+.mensagem-erro { color: var(--cor-erro); font-weight: 700; border-left: 5px solid var(--cor-erro); padding-left: .5rem; }
+.aviso-importante { background: #fff6dd; border-left: 5px solid #8a6100; padding: .75rem; }
+.aviso-simulado { background: var(--cor-destaque); border-left: 5px solid var(--cor-primaria); padding: .5rem .75rem; font-size: .95rem; }
+
+.caixa { border: 2px solid #d5dbe3; border-radius: 8px; padding: 1rem; margin-bottom: 1rem; }
+.caixa-revisao { border-color: var(--cor-primaria); }
+
+.lista-resultados { list-style: none; padding: 0; margin: 0; }
+.lista-resultados li { border: 2px solid #d5dbe3; border-radius: 8px; padding: .75rem; margin-bottom: .75rem; }
+.lista-resultados .titulo-opcao { font-weight: 700; display: block; margin-bottom: .25rem; }
+.lista-resultados .detalhe-opcao { display: block; }
+
+.grade-assentos { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: .5rem; }
+.botao-assento { min-height: 48px; border: 2px solid #7a8592; background: #fff; color: var(--cor-texto); border-radius: 6px; font-weight: 600; cursor: pointer; }
+.botao-assento[aria-pressed="true"] { background: var(--cor-primaria); border-color: var(--cor-primaria-escura); color: #fff; }
+.botao-assento[disabled] { background: #e6e9ed; color: #4a5361; cursor: not-allowed; text-decoration: line-through; }
+
+.transcricao { margin-top: 1rem; }
+.lista-transcricao { padding-left: 1.25rem; }
+.lista-transcricao li { margin-bottom: .35rem; }
+.lista-transcricao .fala-pessoa { font-weight: 700; }
+
+.rodape { background: #eef1f5; padding: 1.25rem 0; font-size: .95rem; }
+
+/* Respeita a preferência do sistema e o botão da própria página. */
+@media (prefers-reduced-motion: reduce) {
+    * { animation: none !important; transition: none !important; }
+}
+html.reduzir-movimento * { animation: none !important; transition: none !important; }
+
+@media (max-width: 576px) {
+    .cabecalho h1 { font-size: 1.5rem; }
+    .principal { padding: 1rem 10px 3rem; }
+    .barra-acessibilidade .texto-botao { display: inline; }
+}

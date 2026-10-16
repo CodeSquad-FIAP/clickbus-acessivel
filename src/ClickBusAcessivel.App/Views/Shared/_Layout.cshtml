@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>@ViewData["Title"] · ClickBus Acessível (protótipo acadêmico)</title>
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="~/css/acessivel.css" asp-append-version="true" />
+</head>
+<body>
+    <a class="pular-para-conteudo" href="#conteudo">Pular para o conteúdo principal</a>
+
+    <header class="cabecalho">
+        <div class="container">
+            <p class="rotulo-prototipo">Protótipo acadêmico FIAP NEXT 2026 · sem parceria oficial e sem pagamento real</p>
+            <h1>ClickBus Acessível</h1>
+            <p class="subtitulo">Compre e gerencie passagens falando ou digitando, no seu ritmo.</p>
+
+            <nav aria-label="Preferências de acessibilidade" class="barra-acessibilidade">
+                <button type="button" class="botao-controle" id="botao-aumentar-texto">
+                    <span aria-hidden="true">A+</span><span class="texto-botao">Aumentar texto</span>
+                </button>
+                <button type="button" class="botao-controle" id="botao-diminuir-texto">
+                    <span aria-hidden="true">A−</span><span class="texto-botao">Diminuir texto</span>
+                </button>
+                <button type="button" class="botao-controle" id="botao-voz" aria-pressed="false">
+                    <span class="texto-botao">Ativar respostas faladas</span>
+                </button>
+                <button type="button" class="botao-controle" id="botao-reduzir-movimento" aria-pressed="false">
+                    <span class="texto-botao">Reduzir animações</span>
+                </button>
+            </nav>
+        </div>
+    </header>
+
+    <main id="conteudo" tabindex="-1" class="container principal">
+        @RenderBody()
+    </main>
+
+    <p id="status-visual" class="status-visual container" role="status" aria-live="polite"></p>
+    <div id="anuncio" class="visualmente-oculto" role="status" aria-live="polite"></div>
+    <div id="anuncio-urgente" class="visualmente-oculto" role="alert" aria-live="assertive"></div>
+
+    <footer class="rodape">
+        <div class="container">
+            <p>Demonstração acadêmica. Horários, preços, assentos e plataformas são sintéticos; nenhuma compra movimenta dinheiro.</p>
+        </div>
+    </footer>
+
+    <script src="~/js/voz.js" asp-append-version="true"></script>
+    <script src="~/js/app.js" asp-append-version="true"></script>
+</body>
+</html>

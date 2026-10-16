@@ -1,0 +1,19 @@
+# Build
+bin/
+obj/
+*.user
+
+# Banco local do modo de demonstracao
+**/App_Data/*.db
+**/App_Data/*.db-shm
+**/App_Data/*.db-wal
+
+# Segredos
+.env
+*.env
+!/.env.example
+
+# Ferramentas
+.vs/
+.idea/
+node_modules/

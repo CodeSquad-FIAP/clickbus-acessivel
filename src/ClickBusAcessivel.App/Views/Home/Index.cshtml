@@ -1,0 +1,148 @@
+@{
+    ViewData["Title"] = "Início";
+}
+
+<section aria-labelledby="titulo-conta" class="bloco">
+    <h2 id="titulo-conta">Entrar na conta de demonstração</h2>
+    <p class="ajuda">Conta pronta para testar: <strong>demo@exemplo.com</strong> e senha <strong>demo12345</strong>. Nenhum dado pessoal real é usado.</p>
+    <form id="formulario-login" novalidate>
+        <div class="campo">
+            <label for="email" class="rotulo">E-mail</label>
+            <input type="email" id="email" class="form-control" autocomplete="username" value="demo@exemplo.com" required />
+        </div>
+        <div class="campo">
+            <label for="senha" class="rotulo">Senha</label>
+            <input type="password" id="senha" class="form-control" autocomplete="current-password" required />
+        </div>
+        <p id="erro-login" class="mensagem-erro" hidden></p>
+        <div class="linha-botoes">
+            <button type="submit" class="btn btn-primary botao-grande">Entrar</button>
+            <button type="button" id="botao-logout" class="btn btn-outline-secondary botao-grande">Sair</button>
+        </div>
+        <p id="estado-sessao" class="ajuda" role="status" aria-live="polite"></p>
+    </form>
+</section>
+
+<section aria-labelledby="titulo-conversa" class="bloco">
+    <h2 id="titulo-conversa">1. Fale ou escreva o que você precisa</h2>
+    <p id="ajuda-comando">Exemplos: “Quero ir de São Paulo para o Rio amanhã”, “Onde eu embarco?”, “Minhas viagens”.</p>
+
+    <p id="aviso-voz" class="aviso-simulado" role="status"></p>
+    <div class="area-comando">
+        <label for="campo-comando" class="rotulo">Comando por texto</label>
+        <textarea id="campo-comando" class="form-control" rows="2" aria-describedby="ajuda-comando"
+                  placeholder="Escreva aqui o que você quer fazer"></textarea>
+
+        <div class="linha-botoes">
+            <button type="button" id="botao-enviar-comando" class="btn btn-primary botao-grande">Enviar comando por texto</button>
+            <button type="button" id="botao-microfone" class="btn btn-secondary botao-grande" aria-pressed="false"
+                    aria-describedby="ajuda-microfone">
+                <span aria-hidden="true">🎤</span> Falar (aperte para falar)
+            </button>
+        </div>
+        <p id="ajuda-microfone" class="ajuda">Com a voz ligada, aperte o botão, fale e aperte novamente para enviar. Se o microfone não puder ser usado, tudo funciona por texto.</p>
+        <p id="estado-microfone" class="estado" role="status" aria-live="polite">Microfone desligado.</p>
+    </div>
+
+    <details class="transcricao">
+        <summary>Ver transcrição da conversa</summary>
+        <ol id="transcricao" class="lista-transcricao"></ol>
+        <button type="button" id="botao-repetir-resposta" class="btn btn-outline-primary">Repetir a última resposta em voz alta</button>
+        <p class="ajuda">A transcrição pode ser revisada: se algo foi entendido errado, corrija no campo de texto e envie de novo.</p>
+    </details>
+</section>
+
+<section aria-labelledby="titulo-busca" class="bloco">
+    <h2 id="titulo-busca">2. Pesquisar viagem</h2>
+    <form id="formulario-busca" novalidate>
+        <div class="campo">
+            <label for="origem" class="rotulo">Cidade de origem</label>
+            <select id="origem" class="form-select" required aria-describedby="ajuda-origem"></select>
+            <p id="ajuda-origem" class="ajuda">Obrigatório.</p>
+        </div>
+        <div class="campo">
+            <label for="destino" class="rotulo">Cidade de destino</label>
+            <select id="destino" class="form-select" required aria-describedby="ajuda-destino"></select>
+            <p id="ajuda-destino" class="ajuda">Obrigatório. Precisa ser diferente da origem.</p>
+        </div>
+        <div class="campo">
+            <label for="data" class="rotulo">Data da viagem</label>
+            <input type="date" id="data" class="form-control" required aria-describedby="ajuda-data" />
+            <p id="ajuda-data" class="ajuda">Formato dia/mês/ano, hoje ou uma data futura.</p>
+        </div>
+        <div class="campo">
+            <label for="passageiros" class="rotulo">Quantas pessoas vão viajar?</label>
+            <input type="number" id="passageiros" class="form-control" min="1" max="10" value="1" aria-describedby="ajuda-passageiros" />
+            <p id="ajuda-passageiros" class="ajuda">De 1 a 10 pessoas neste protótipo.</p>
+        </div>
+        <p id="erro-busca" class="mensagem-erro" hidden></p>
+        <button type="submit" class="btn btn-primary botao-grande">Buscar viagens</button>
+    </form>
+</section>
+
+<section aria-labelledby="titulo-resultados" class="bloco" hidden id="secao-resultados">
+    <h2 id="titulo-resultados">3. Escolher uma viagem</h2>
+    <p id="aviso-simulado" class="aviso-simulado"></p>
+    <ul id="lista-viagens" class="lista-resultados" aria-label="Viagens encontradas"></ul>
+    <p id="sem-resultados" class="sem-resultados" hidden>Nenhuma viagem encontrada para esse dia. Tente outra data ou outro destino.</p>
+</section>
+
+<section aria-labelledby="titulo-detalhes" class="bloco" hidden id="secao-detalhes">
+    <h2 id="titulo-detalhes">4. Escolher assentos e revisar</h2>
+    <div id="resumo-viagem" class="caixa"></div>
+    <fieldset class="grupo-assentos">
+        <legend>Assentos disponíveis (toque para escolher)</legend>
+        <div id="grade-assentos" class="grade-assentos" role="group" aria-describedby="ajuda-assentos"></div>
+        <p id="ajuda-assentos" class="ajuda">Assento indisponível aparece escrito “ocupado” e não pode ser escolhido. A cor nunca é a única informação.</p>
+    </fieldset>
+    <div class="campo">
+        <label for="nome-passageiro" class="rotulo">Nome de quem vai viajar</label>
+        <input type="text" id="nome-passageiro" class="form-control" required autocomplete="name" />
+    </div>
+    <p id="erro-reserva" class="mensagem-erro" hidden></p>
+    <button type="button" id="botao-preparar-reserva" class="btn btn-primary botao-grande">Preparar reserva (sem cobrar)</button>
+</section>
+
+<section aria-labelledby="titulo-revisao" class="bloco" hidden id="secao-revisao">
+    <h2 id="titulo-revisao">5. Conferir e confirmar</h2>
+    <div id="caixa-revisao" class="caixa caixa-revisao" tabindex="-1"></div>
+    <p class="aviso-importante">Para concluir, escreva <strong>sim, confirmo</strong> no campo abaixo e envie, ou use o botão de confirmação. Um “sim” genérico, “ok” ou “beleza” não concluem a compra.</p>
+    <div class="campo">
+        <label for="campo-confirmacao" class="rotulo">Confirmação explícita</label>
+        <input type="text" id="campo-confirmacao" class="form-control" aria-describedby="ajuda-confirmacao" />
+        <p id="ajuda-confirmacao" class="ajuda">Escreva exatamente: sim, confirmo.</p>
+    </div>
+    <div class="linha-botoes">
+        <button type="button" id="botao-confirmar" class="btn btn-success botao-grande">Sim, confirmo a compra (simulada)</button>
+        <button type="button" id="botao-descartar" class="btn btn-outline-secondary botao-grande">Descartar reserva</button>
+    </div>
+    <p id="erro-confirmacao" class="mensagem-erro" hidden></p>
+</section>
+
+<section aria-labelledby="titulo-bilhete" class="bloco" hidden id="secao-bilhete">
+    <h2 id="titulo-bilhete">6. Seu bilhete e o embarque</h2>
+    <div id="caixa-bilhete" class="caixa"></div>
+    <h3 id="titulo-embarque">Onde embarcar</h3>
+    <div id="caixa-embarque" class="caixa"></div>
+    <p id="aviso-bilhete" class="aviso-simulado"></p>
+</section>
+
+<section aria-labelledby="titulo-minhas" class="bloco">
+    <h2 id="titulo-minhas">Minhas viagens</h2>
+    <p class="ajuda">Consulte, remarque ou cancele uma viagem já comprada (sempre com confirmação explícita).</p>
+    <button type="button" id="botao-minhas-viagens" class="btn btn-outline-primary botao-grande">Ver minhas viagens</button>
+    <ul id="lista-minhas-viagens" class="lista-resultados" aria-label="Minhas viagens"></ul>
+    <div id="caixa-gestao" class="caixa" hidden></div>
+</section>
+
+<section aria-labelledby="titulo-ajuda" class="bloco">
+    <h2 id="titulo-ajuda">Ajuda</h2>
+    <ul>
+        <li>Não consegue falar? Use os campos de texto e os botões: todas as ações existem nas duas formas.</li>
+        <li>Repetiu a mesma frase por engano? A compra não é duplicada — o sistema reconhece a repetição.</li>
+        <li>O microfone não funciona? Verifique a permissão do navegador ou continue digitando.</li>
+        <li>Quer o texto maior? Use “Aumentar texto” no topo da página.</li>
+    </ul>
+    <button type="button" id="botao-ajuda-humana" class="btn btn-outline-secondary botao-grande">Quero falar com uma pessoa</button>
+    <p id="resposta-ajuda-humana" class="ajuda" role="status" aria-live="polite"></p>
+</section>

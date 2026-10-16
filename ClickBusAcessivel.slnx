@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/ClickBusAcessivel.App/ClickBusAcessivel.App.csproj" />
+    <Project Path="src/ClickBusAcessivel.Domain/ClickBusAcessivel.Domain.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/ClickBusAcessivel.Tests/ClickBusAcessivel.Tests.csproj" />
+  </Folder>
+</Solution>
