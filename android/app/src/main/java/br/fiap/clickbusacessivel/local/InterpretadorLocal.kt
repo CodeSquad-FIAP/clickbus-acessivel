@@ -38,7 +38,9 @@ class InterpretadorLocal(private val motor: MotorLocal) {
             return when (contexto.etapa) {
                 "cancelamento" -> cancelarConfirmado(contexto)
                 "remarcacao" -> remarcarConfirmado(contexto)
-                else -> confirmarCompra(contexto)
+                // compra so conclui DEPOIS de mostrar o resumo (etapa "confirmacao"): a revisao e obrigatoria
+                "confirmacao" -> confirmarCompra(contexto)
+                else -> pedirRevisaoAntesDeComprar(contexto)
             }
         }
 
@@ -350,6 +352,19 @@ class InterpretadorLocal(private val motor: MotorLocal) {
         } catch (erro: ApiException) {
             resposta(erro.message ?: "Não consegui preparar a compra.", "nenhuma", contexto, ok = false)
         }
+    }
+
+    /** A pessoa tentou confirmar sem ver o resumo: mostra o resumo e pede a confirmacao de novo. */
+    private fun pedirRevisaoAntesDeComprar(contexto: ContextoLocal): RespostaInterpretada {
+        val reservaId = contexto.reservaId ?: return resposta("Não tenho uma compra aberta para confirmar.", "nenhuma", contexto, ok = false)
+        val resumo = motor.minhas().firstOrNull { it.id == reservaId }
+            ?: return resposta("Não encontrei essa reserva.", "nenhuma", contexto, ok = false)
+        return resposta(
+            "Antes de comprar, revise: ${resumo.origem} para ${resumo.destino}, ${resumo.partidaLabel}, " +
+                "assento ${resumo.assentos.joinToString(", ")}, total ${resumo.precoLabel}. " +
+                "Se estiver certo, diga: sim, confirmo.",
+            "revisao", contexto.copy(etapa = "confirmacao"), ok = false
+        )
     }
 
     private fun confirmarCompra(contexto: ContextoLocal): RespostaInterpretada {

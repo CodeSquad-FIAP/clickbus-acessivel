@@ -33,9 +33,6 @@ import br.fiap.clickbusacessivel.ui.AppViewModel
 @Composable
 fun ReviewScreen(vm: AppViewModel, aoConfirmar: () -> Unit) {
     val reserva = vm.reserva
-    LaunchedEffect(vm.mensagemSucesso) {
-        if (!vm.mensagemSucesso.isNullOrBlank() && reserva?.status == "Confirmed") aoConfirmar()
-    }
     Column(
         Modifier
             .fillMaxWidth()
@@ -84,12 +81,22 @@ fun ReviewScreen(vm: AppViewModel, aoConfirmar: () -> Unit) {
             Spacer(Modifier.height(Dimens.space12))
         }
 
-        BotaoPrincipal(
-            texto = if (vm.confirmando) "Confirmando…" else "Sim, confirmo a compra",
-            aoClicar = { vm.confirmarCompra("sim, confirmo") },
-            carregando = vm.confirmando,
-            testTag = "botao-confirmar"
-        )
+        if (reserva.status == "Confirmed") {
+            // ja comprado: o caminho adiante e explicito, nunca automatico
+            CabecalhoSecao("Compra confirmada", "Seu bilhete está pronto.")
+            BotaoPrincipal(
+                texto = "Ver bilhete e embarque",
+                aoClicar = aoConfirmar,
+                testTag = "botao-ver-bilhete"
+            )
+        } else {
+            BotaoPrincipal(
+                texto = if (vm.confirmando) "Confirmando…" else "Sim, confirmo a compra",
+                aoClicar = { vm.confirmarCompra("sim, confirmo") },
+                carregando = vm.confirmando,
+                testTag = "botao-confirmar"
+            )
+        }
         Spacer(Modifier.height(Dimens.space8))
         BotaoSecundario("Descartar reserva", { vm.limparMensagem() })
         Spacer(Modifier.height(Dimens.screenBottom))

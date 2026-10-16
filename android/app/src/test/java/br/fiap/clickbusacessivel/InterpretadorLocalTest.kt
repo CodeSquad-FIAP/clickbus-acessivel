@@ -337,6 +337,25 @@ class InterpretadorLocalTest {
         assertTrue("fala=" + escolhida.fala, escolhida.fala.contains("18:45"))
     }
 
+    @Test fun `nao compra antes de revisar, mesmo com a frase exata`() {
+        val busca = falar("quero uma passagem de São Paulo para o Rio amanhã")
+        val comViagem = ContextoLocal.ler(falar("quero a primeira", ContextoLocal.ler(busca.contexto)).contexto)
+        val aberta = ContextoLocal.ler(falar("quero preparar a compra", comViagem).contexto)
+
+        // reserva aberta, mas sem ter passado pelo resumo: a frase exata NAO pode comprar
+        val semRevisao = aberta.copy(etapa = "assentos")
+        val tentativa = falar("sim, confirmo", semRevisao)
+        assertEquals("revisao", tentativa.acao)
+        assertFalse(tentativa.ok)
+        assertTrue("fala=" + tentativa.fala, tentativa.fala.contains("Antes de comprar, revise"))
+        assertEquals("Rascunho: ainda não comprado", motor.minhas().first().statusLabel)
+
+        // depois de mostrar o resumo, a confirmacao conclui
+        val confirmado = falar("sim, confirmo", ContextoLocal.ler(tentativa.contexto))
+        assertTrue("fala=" + confirmado.fala, confirmado.fala.contains("Compra confirmada"))
+        assertEquals("Compra confirmada", motor.minhas().first().statusLabel)
+    }
+
     @Test fun `frase sem sentido orienta sem quebrar`() {
         val r = falar("bom dia tudo bem")
         assertFalse(r.ok)
