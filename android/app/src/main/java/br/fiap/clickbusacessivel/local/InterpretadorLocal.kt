@@ -41,6 +41,18 @@ class InterpretadorLocal(private val motor: MotorLocal) {
             return prepararCompra(contexto)
         }
 
+        // resposta curta numa etapa sensivel: explica a frase exata em vez de dizer "nao entendi"
+        val etapaSensivel = contexto.reservaId != null && (contexto.etapa == "cancelamento" || contexto.etapa == "remarcacao")
+        if (etapaSensivel && !PoliticaDeConfirmacao.eConfirmacaoExplicita(texto) &&
+            (PoliticaDeConfirmacao.eAmbiguo(texto) ||
+                contem(texto, "pode", "quero", "isso", "claro", "por favor", "manda", "beleza", "blz", "ok"))) {
+            val operacao = if (contexto.etapa == "cancelamento") "cancelar a viagem" else "concluir a remarcação"
+            return resposta(
+                "Entendi, mas para $operacao eu preciso que você diga: sim, confirmo.",
+                "nenhuma", contexto, ok = false
+            )
+        }
+
         // 1) confirmacao (compra, cancelamento ou remarcacao) — sempre pela frase exata
         if (PoliticaDeConfirmacao.eConfirmacaoExplicita(texto) && contexto.reservaId != null) {
             return when (contexto.etapa) {
@@ -452,8 +464,11 @@ class InterpretadorLocal(private val motor: MotorLocal) {
         val reservaId = contexto.reservaId!!
         return try {
             val cancelada = motor.cancelar(reservaId, "sim, confirmo")
-            resposta("Cancelamento feito. ${cancelada.statusLabel}. ${cancelada.proximoPasso}",
-                "viagens", contexto.copy(etapa = "cancelado", viagemId = null, assentos = emptyList()))
+            resposta(
+                "Cancelamento feito." + (cancelada.reembolsoLabel?.let { " $it." } ?: "") +
+                    " O valor volta pelo mesmo meio de pagamento.",
+                "viagens", contexto.copy(etapa = "cancelado", viagemId = null, assentos = emptyList(), reservaId = null)
+            )
         } catch (erro: ApiException) {
             resposta(erro.message ?: "Não consegui cancelar agora.", "nenhuma", contexto, ok = false)
         }

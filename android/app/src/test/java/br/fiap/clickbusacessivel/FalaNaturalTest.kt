@@ -7,6 +7,7 @@ import br.fiap.clickbusacessivel.local.InterpretadorLocal
 import br.fiap.clickbusacessivel.local.MotorLocal
 import br.fiap.clickbusacessivel.local.ReservaLocal
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -142,6 +143,17 @@ class FalaNaturalTest {
             if (r.fala.contains("reembolso")) null else "\"$fala\" -> ${r.fala.take(70)}"
         }
         assertTrue("formas de cancelar nao entendidas:\n" + erros.joinToString("\n"), erros.isEmpty())
+    }
+
+    @Test fun `resposta curta no cancelamento orienta em vez de nao entender`() {
+        var contexto = ContextoLocal.ler(voz.interpretar("Quero cancelar a viagem.", comCompraFeita()).contexto)
+        // "Pode." respondendo "Pode confirmar?" precisa explicar a frase exata, nao dizer que nao entendeu
+        val curta = voz.interpretar("Pode.", contexto)
+        assertTrue("fala=" + curta.fala, curta.fala.contains("sim, confirmo"))
+        assertFalse(curta.fala.contains("Não entendi"))
+
+        contexto = ContextoLocal.ler(voz.interpretar("Pode confirmar.", contexto).contexto)
+        assertTrue("nao cancelou", motor.minhas().none { it.status == "Confirmed" })
     }
 
     @Test fun `formas de remarcar a viagem por voz`() {
