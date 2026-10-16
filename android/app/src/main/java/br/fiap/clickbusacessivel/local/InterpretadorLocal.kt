@@ -71,9 +71,15 @@ class InterpretadorLocal(private val motor: MotorLocal) {
                 return buscar("de $origem para $destino", contexto)
                     ?: resposta("Não encontrei opções para esse dia.", "nenhuma", contexto, ok = false)
         }
-        if (contem(texto, "cancelar viagem", "cancelar a viagem", "quero cancelar", "cancela a viagem", "desistir da viagem", "cancelamento"))
+        // cancelar e remarcar por RADICAL: cobre cancelar/cancela/cancele/cancelamento, desistir/desisti,
+        // remarcar/remarca/remarquei, mudar/muda/mude, trocar/troca/troque, adiar, antecipar...
+        if (contem(texto, "cancel", "desist", "desmarc", "arrependi", "estorno", "devolve o dinheiro",
+                "quero meu dinheiro", "nao quero mais essa viagem", "nao vou mais"))
             return iniciarCancelamento(contexto)
-        if (contem(texto, "remarcar", "remarcacao", "mudar a viagem", "trocar a viagem", "outro horario"))
+        val temCompra = motor.minhas().any { it.status == "Confirmed" }
+        if (contem(texto, "remarc", "mudar", "muda ", "mude ", "trocar", "troca ", "troque", "adiar", "adia ",
+                "antecipar", "antecipa", "passar", "dia seguinte", "proximo dia") ||
+            (temCompra && contem(texto, "outro horario", "outra data", "outro dia", "mais tarde", "mais cedo")))
             return iniciarRemarcacao(texto, contexto)
         if (contem(texto, "ajuda", "o que voce faz", "como funciona"))
             return resposta(
@@ -460,15 +466,23 @@ class InterpretadorLocal(private val motor: MotorLocal) {
             ?: return resposta("Não encontrei essa viagem.", "nenhuma", contexto, ok = false)
         val reserva = contexto.reservaId ?: motor.minhas().firstOrNull { it.viagemId == viagemId && it.status == "Confirmed" }?.id
 
-        val opcoes = motor.buscar(dados.origemId, dados.destinoId, dados.data, 1)
+        // outro dia falado ("remarcar para amanhã", "mudar para dia 20") ou o mesmo dia
+        val novoDia = if (contem(texto, "dia seguinte", "dia depois", "proximo dia", "outro dia"))
+            dados.data.plusDays(1) else acharData(texto)
+        val opcoes = motor.buscar(dados.origemId, dados.destinoId, novoDia ?: dados.data, 1)
         val horario = acharHora(texto)
-        val nova = horario?.let { (hora, minuto) ->
-            opcoes.firstOrNull { it.partida.startsWith("%02d:%02d".format(hora, minuto)) }
-                ?: opcoes.firstOrNull { it.partida.startsWith("%02d:".format(hora)) }
+        val nova = when {
+            horario != null -> opcoes.firstOrNull { it.partida == "%02d:%02d".format(horario.first, horario.second) }
+                ?: opcoes.firstOrNull { it.partida.startsWith("%02d:".format(horario.first)) }
+            contem(texto, "mais tarde", "depois") -> opcoes.firstOrNull { it.partida > dados.partida }
+            contem(texto, "mais cedo", "antes") -> opcoes.lastOrNull { it.partida < dados.partida }
+            novoDia != null -> opcoes.firstOrNull()
+            else -> null
         }
         if (nova == null)
             return resposta(
-                "Para remarcar, me diga o novo horário. Hoje eu tenho: " +
+                "Para remarcar, me diga o novo horário ou o novo dia. " +
+                    (if (novoDia != null) "Em ${diaFalado(novoDia)} eu tenho: " else "Hoje eu tenho: ") +
                     opcoes.take(6).joinToString("; ") { "${it.partida} ${it.viaacao} ${it.precoLabel}" },
                 "resultados", contexto
             )

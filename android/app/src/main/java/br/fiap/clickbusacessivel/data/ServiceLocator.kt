@@ -85,10 +85,10 @@ object ServiceLocator {
             realtime = RealtimeVoiceClient(app, voiceRepo, escopo)
             gemini = GeminiVoiceClient(app, voiceRepo, escopo)
         } else {
-            val motor = MotorLocal(
-                armazem = ArmazemEmArquivo(File(app.filesDir, "reservas.json")),
-                gerarQr = QrComZxing()
-            )
+            val armazem = ArmazemEmArquivo(File(app.filesDir, "reservas.json"))
+            // a cada abertura o aplicativo comeca limpo (nenhuma compra, reserva ou bilhete anterior)
+            armazem.limpar()
+            val motor = MotorLocal(armazem = armazem, gerarQr = QrComZxing())
             val preferenciasDoModelo = PreferenciasDeModelo(app)
             registro = RegistroDaConversa(app)
             trips = TripsLocais(motor)

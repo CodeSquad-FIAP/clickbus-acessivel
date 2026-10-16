@@ -76,6 +76,13 @@ Exemplos de variação do usuário -> frase canônica:
 "não quero parada no meio do caminho" -> só as diretas
 "pode fechar, quero comprar" -> quero preparar a compra
 "fechado, pode confirmar" -> sim, confirmo
+"me arrependi, quero cancelar" -> quero cancelar a viagem
+"cancela essa passagem pra mim" -> quero cancelar a viagem
+"desisti da viagem" -> quero cancelar a viagem
+"quero trocar pra depois do almoço" -> quero remarcar para mais tarde
+"dá pra passar pro dia seguinte?" -> quero remarcar para amanhã
+"e se eu quiser ir mais cedo?" -> quero remarcar para mais cedo
+"sim" (depois de "quer que eu prepare a compra?") -> quero preparar a compra
 "quero sentar na janelinha do fundo" -> assento 44
 "quero o assento 17" -> assento 17
 "me bota no 17" -> assento 17

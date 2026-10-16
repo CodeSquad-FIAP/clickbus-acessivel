@@ -16,6 +16,11 @@ class ArmazemEmArquivo(private val arquivo: File) : ArmazemDeReservas {
             else kotlinx.serialization.json.Json.decodeFromString(formato, arquivo.readText())
         }.getOrDefault(emptyList())
 
+    /** Deixa o armazenamento limpo: cada abertura do aplicativo comeca sem compras nem reservas. */
+    fun limpar() {
+        runCatching { if (arquivo.exists()) arquivo.delete() }
+    }
+
     override fun salvar(reservas: List<ReservaLocal>) {
         runCatching {
             arquivo.parentFile?.mkdirs()

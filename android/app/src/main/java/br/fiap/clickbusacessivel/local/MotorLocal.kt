@@ -125,7 +125,10 @@ class MotorLocal(
     /** Dados internos da viagem (ids, dia e preco) para quem precisa continuar a conversa. */
     fun dadosDaViagem(viagemId: String): DadosDaViagem? {
         val viagem = porId[viagemId] ?: return null
-        return DadosDaViagem(viagem.origem.id, viagem.destino.id, viagem.saida.toLocalDate(), viagem.preco, viagem.classe)
+        return DadosDaViagem(
+            viagem.origem.id, viagem.destino.id, viagem.saida.toLocalDate(),
+            viagem.preco, viagem.classe, "%02d:%02d".format(viagem.saida.hour, viagem.saida.minute)
+        )
     }
 
     fun embarque(viagemId: String): Embarque? {
@@ -357,7 +360,8 @@ data class DadosDaViagem(
     val destinoId: String,
     val data: LocalDate,
     val preco: Double,
-    val classe: String
+    val classe: String,
+    val partida: String = ""
 )
 
 /** Cotacao em numeros (percentual em fracao). */

@@ -122,6 +122,42 @@ class FalaNaturalTest {
         }
     }
 
+    private fun comCompraFeita(): ContextoLocal {
+        var contexto = ContextoLocal.ler(voz.interpretar("quero uma passagem de São Paulo para o Rio amanhã", ContextoLocal()).contexto)
+        contexto = ContextoLocal.ler(voz.interpretar("quero a primeira", contexto).contexto)
+        contexto = ContextoLocal.ler(voz.interpretar("quero preparar a compra", contexto).contexto)
+        return ContextoLocal.ler(voz.interpretar("sim, confirmo", contexto).contexto)
+    }
+
+    @Test fun `formas de cancelar a viagem por voz`() {
+        val erros = listOf(
+            "Me arrependi, quero cancelar a viagem.",
+            "Cancela essa passagem pra mim.",
+            "Desisti da viagem.",
+            "Quero cancelar, por favor.",
+            "Não quero mais essa viagem."
+        ).mapNotNull { fala ->
+            val r = voz.interpretar(fala, comCompraFeita())
+            // cancelar comeca mostrando a cotacao (taxa e reembolso) e pedindo a confirmacao
+            if (r.fala.contains("reembolso")) null else "\"$fala\" -> ${r.fala.take(70)}"
+        }
+        assertTrue("formas de cancelar nao entendidas:\n" + erros.joinToString("\n"), erros.isEmpty())
+    }
+
+    @Test fun `formas de remarcar a viagem por voz`() {
+        val erros = listOf(
+            "Quero remarcar para amanhã.",
+            "Dá pra passar pro dia seguinte?",
+            "Quero trocar pra mais tarde.",
+            "Consegue mudar meu horário?"
+        ).mapNotNull { fala ->
+            val r = voz.interpretar(fala, comCompraFeita())
+            if (r.fala.contains("Trocar para") || r.fala.contains("remarcar")) null
+            else "\"$fala\" -> ${r.fala.take(70)}"
+        }
+        assertTrue("formas de remarcar nao entendidas:\n" + erros.joinToString("\n"), erros.isEmpty())
+    }
+
     @Test fun `formas de filtrar`() {
         conferir(
             "quais são as mais baratas?" to "resultados",
