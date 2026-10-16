@@ -13,7 +13,9 @@ import br.fiap.clickbusacessivel.domain.ApiException
 import br.fiap.clickbusacessivel.domain.model.ResultadoFerramenta
 import br.fiap.clickbusacessivel.domain.model.RespostaInterpretada
 import br.fiap.clickbusacessivel.domain.model.SessaoVoz
+import br.fiap.clickbusacessivel.local.CerebroDeModelo
 import br.fiap.clickbusacessivel.local.ContextoLocal
+import br.fiap.clickbusacessivel.local.PoliticaDeConfirmacao
 import br.fiap.clickbusacessivel.local.InterpretadorLocal
 import br.fiap.clickbusacessivel.local.MotorLocal
 import kotlinx.serialization.json.Json
@@ -89,7 +91,11 @@ class VoiceRemoto(private val api: ApiClient) : VoiceRepository {
  * interno (busca, assento, compra, bilhete, embarque, remarcacao, cancelamento) — sem servidor,
  * sem chave e sem internet. A fala e a escuta usam os recursos de voz do proprio Android.
  */
-class VoiceLocal(private val motor: MotorLocal) : VoiceRepository {
+class VoiceLocal(
+    private val motor: MotorLocal,
+    private val cerebro: CerebroDeModelo? = null,
+    private val modeloAtivo: () -> Boolean = { false }
+) : VoiceRepository {
 
     private val interpretador = InterpretadorLocal(motor)
 
@@ -107,13 +113,36 @@ class VoiceLocal(private val motor: MotorLocal) : VoiceRepository {
         aviso = ""
     )
 
-    override suspend fun interpretar(texto: String, contexto: String?): RespostaInterpretada =
-        interpretador.interpretar(texto, ContextoLocal.ler(contexto))
+    /**
+     * Um turno da conversa. Com a chave do modelo configurada, a fala livre e reescrita na forma que o
+     * motor entende (o modelo nao executa nada); sem chave, sem rede ou resposta estranha, as regras
+     * locais respondem a fala original. A compra nunca se conclui por causa do modelo: a frase exata de
+     * confirmacao tem que ter saido da boca da pessoa.
+     */
+    override suspend fun interpretar(texto: String, contexto: String?): RespostaInterpretada {
+        val ctx = ContextoLocal.ler(contexto)
+        val canonico = cerebro?.let { runCatching { it.reformular(texto, ctx) }.getOrNull() }
+        val podeUsar = canonico != null &&
+            (!canonico.contains("sim, confirmo") || PoliticaDeConfirmacao.eConfirmacaoExplicita(texto))
+        if (podeUsar) {
+            val pelaReformulacao = interpretador.interpretar(canonico!!, ctx)
+            if (pelaReformulacao.ok || pelaReformulacao.acao != "nenhuma") return pelaReformulacao
+        }
+        return interpretador.interpretar(texto, ctx)
+    }
 
     override suspend fun ouvir(audioWav: ByteArray): String? = null
 
-    override suspend fun status(): VoiceStatusDto =
-        VoiceStatusDto(mode = "local", simulated = false, cerebro = "regras locais (no aparelho)", transcricao = false)
+    override suspend fun status(): VoiceStatusDto = VoiceStatusDto(
+        mode = "local",
+        simulated = false,
+        cerebro = if (modeloAtivo()) "modelo gratuito no aparelho" else "regras locais (no aparelho)",
+        transcricao = false
+    )
+
+    /** Só para a tela de Perfil: mostra como o modelo reescreveria a frase, sem executar nada. */
+    suspend fun reformularParaTeste(fala: String, contexto: String?): String? =
+        cerebro?.reformular(fala, ContextoLocal.ler(contexto))
 
     override suspend fun enviarSdp(url: String, credencialEfemera: String, sdp: String): String =
         throw ApiException("Modo local: a conversa não usa chamadas em tempo real.", "regra_local", 400)

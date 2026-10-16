@@ -111,6 +111,14 @@ class AppViewModel : ViewModel() {
     var processandoGestao by mutableStateOf(false); private set
     var mensagemSucesso by mutableStateOf<String?>(null); private set
 
+    // ---- entendimento da fala por modelo (chave gratuita, guardada no aparelho) ----
+    var chaveDoModelo by mutableStateOf(""); private set
+    var modeloConfigurado by mutableStateOf(false); private set
+    var resultadoDoModelo by mutableStateOf<String?>(null); private set
+    var mexendoNoModelo by mutableStateOf(false); private set
+
+    val nomeDoModelo: String get() = if (ServiceLocator.modoLocal) ServiceLocator.modelo.modelo else "servidor"
+
     // ---- acessibilidade ----
     var prefs by mutableStateOf(AccessibilityPrefs()); private set
     val nomeCidadeOrigem: String get() = cidades.firstOrNull { it.id == origemId }?.rotulo ?: ""
@@ -131,6 +139,10 @@ class AppViewModel : ViewModel() {
                 if (cidades.size > 1 && cidades.none { it.id == destinoId }) destinoId = cidades[1].id
                 usuario = auth.entrar("demo@exemplo.com", "demo12345")
                 usarNomeDaConta()
+                if (ServiceLocator.modoLocal) {
+                    chaveDoModelo = ServiceLocator.modelo.chave
+                    modeloConfigurado = ServiceLocator.modelo.configurado
+                }
                 prepararVoz()
             } catch (erro: ApiException) {
                 erroConexao = erro.message
@@ -312,6 +324,50 @@ class AppViewModel : ViewModel() {
     }
 
     fun definirNomePassageiro(valor: String) { nomePassageiro = valor }
+
+    // ---------------- entendimento por modelo ----------------
+    fun definirChaveDoModelo(valor: String) { chaveDoModelo = valor }
+
+    /** Salva a chave gratuita no aparelho e ja testa o entendimento com uma frase falada de verdade. */
+    fun salvarChaveDoModelo() {
+        if (!ServiceLocator.modoLocal) return
+        ServiceLocator.modelo.chave = chaveDoModelo
+        modeloConfigurado = ServiceLocator.modelo.configurado
+        resultadoDoModelo =
+            if (modeloConfigurado) "Chave salva neste aparelho. O assistente agora entende fala livre."
+            else "Sem chave: o assistente continua pelas regras locais."
+    }
+
+    fun removerChaveDoModelo() {
+        if (!ServiceLocator.modoLocal) return
+        ServiceLocator.modelo.limpar()
+        chaveDoModelo = ""
+        modeloConfigurado = false
+        resultadoDoModelo = "Chave removida. Voltou para as regras locais."
+    }
+
+    /** Teste honesto: manda uma frase que as regras NAO entendem e mostra o que o assistente faria. */
+    fun testarEntendimento() {
+        viewModelScope.launch {
+            mexendoNoModelo = true
+            resultadoDoModelo = null
+            try {
+                val fala = "me vê um ônibus pro Rio saindo de SP amanhã cedo"
+                val comoEntendeu = (voiceRepo as? br.fiap.clickbusacessivel.data.repository.VoiceLocal)
+                    ?.reformularParaTeste(fala, contextoVoz)
+                val resposta = voiceRepo.interpretar(fala, contextoVoz)
+                contextoVoz = resposta.contexto
+                resultadoDoModelo = buildString {
+                    if (comoEntendeu != null) append("O modelo entendeu como: \"").append(comoEntendeu).append("\". ")
+                    append("Resposta: ").append(resposta.fala.take(160))
+                }
+            } catch (erro: Exception) {
+                resultadoDoModelo = (erro as? ApiException)?.message ?: "Não consegui falar com o modelo agora."
+            } finally {
+                mexendoNoModelo = false
+            }
+        }
+    }
 
     /** Sem digitacao: o nome do bilhete vem da conta; se a pessoa quiser, pode alterar na tela. */
     private fun usarNomeDaConta() {

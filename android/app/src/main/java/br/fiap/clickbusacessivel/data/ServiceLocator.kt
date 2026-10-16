@@ -3,6 +3,7 @@ package br.fiap.clickbusacessivel.data
 import android.content.Context
 import br.fiap.clickbusacessivel.core.config.AppConfig
 import br.fiap.clickbusacessivel.data.local.ArmazemEmArquivo
+import br.fiap.clickbusacessivel.data.local.PreferenciasDeModelo
 import br.fiap.clickbusacessivel.data.local.QrComZxing
 import br.fiap.clickbusacessivel.data.remote.ApiClient
 import br.fiap.clickbusacessivel.data.repository.AuthLocais
@@ -18,6 +19,7 @@ import br.fiap.clickbusacessivel.data.repository.VoiceLocal
 import br.fiap.clickbusacessivel.data.repository.VoiceRemoto
 import br.fiap.clickbusacessivel.data.repository.VoiceRepository
 import br.fiap.clickbusacessivel.domain.model.SessaoVoz
+import br.fiap.clickbusacessivel.local.CerebroDeModelo
 import br.fiap.clickbusacessivel.local.MotorLocal
 import br.fiap.clickbusacessivel.voice.GeminiVoiceClient
 import br.fiap.clickbusacessivel.voice.GravadorDeVoz
@@ -49,6 +51,10 @@ object ServiceLocator {
     var modoLocal: Boolean = true
         private set
 
+    /** Chave do modelo de entendimento (fica no aparelho, nao no repositorio). */
+    lateinit var modelo: PreferenciasDeModelo
+        private set
+
     private var realtime: MotorDeVozTempoReal? = null
     private var gemini: MotorDeVozTempoReal? = null
     private var local: LocalVoiceEngine? = null
@@ -77,10 +83,16 @@ object ServiceLocator {
                 armazem = ArmazemEmArquivo(File(app.filesDir, "reservas.json")),
                 gerarQr = QrComZxing()
             )
+            val preferenciasDoModelo = PreferenciasDeModelo(app)
             trips = TripsLocais(motor)
             auth = AuthLocais(app)
             bookings = BookingsLocais(motor)
-            voiceRepo = VoiceLocal(motor)
+            voiceRepo = VoiceLocal(
+                motor = motor,
+                cerebro = CerebroDeModelo(preferenciasDoModelo.provedor()),
+                modeloAtivo = { preferenciasDoModelo.configurado }
+            )
+            modelo = preferenciasDoModelo
         }
     }
 

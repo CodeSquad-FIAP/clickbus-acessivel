@@ -158,6 +158,46 @@ fun ProfileScreen(vm: AppViewModel) {
                 )
             }
         }
+        Spacer(Modifier.height(Dimens.space16))
+        CabecalhoSecao("Entendimento da fala", "Como o assistente entende o que você fala.")
+        Cartao {
+            Column {
+                FaixaAviso(
+                    if (vm.modeloConfigurado) "Modelo gratuito ligado: o assistente entende a fala do seu jeito."
+                    else "Usando as regras locais. Cole abaixo a chave gratuita para entender qualquer jeito de falar.",
+                    if (vm.modeloConfigurado) TipoAviso.SUCESSO else TipoAviso.ATENCAO
+                )
+                Spacer(Modifier.height(Dimens.space12))
+                CampoTexto(
+                    valor = vm.chaveDoModelo,
+                    aoMudar = { vm.definirChaveDoModelo(it) },
+                    rotulo = "Chave gratuita (Groq)",
+                    ajuda = "console.groq.com/keys",
+                    testTag = "campo-chave-modelo"
+                )
+                Spacer(Modifier.height(Dimens.space4))
+                Text(
+                    "A chave fica só neste aparelho e é usada apenas para entender a fala. Sem internet, o assistente segue pelas regras.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = AppColors.InkMuted
+                )
+                Spacer(Modifier.height(Dimens.space12))
+                BotaoPrincipal(
+                    texto = if (vm.mexendoNoModelo) "Testando…" else "Salvar chave e testar",
+                    aoClicar = { vm.salvarChaveDoModelo(); vm.testarEntendimento() },
+                    carregando = vm.mexendoNoModelo,
+                    testTag = "botao-salvar-chave"
+                )
+                if (vm.chaveDoModelo.isNotBlank()) {
+                    Spacer(Modifier.height(Dimens.space8))
+                    BotaoSecundario("Remover chave", { vm.removerChaveDoModelo() }, testTag = "botao-remover-chave")
+                }
+                vm.resultadoDoModelo?.let { resultado ->
+                    Spacer(Modifier.height(Dimens.space12))
+                    FaixaAviso(resultado, TipoAviso.INFO)
+                }
+            }
+        }
         Spacer(Modifier.height(Dimens.screenBottom))
     }
 }
