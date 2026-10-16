@@ -8,6 +8,16 @@ plugins {
 // Para usar a API .NET (modo online, com fala livre), compile com -PapiBaseUrl=http://<host>:5199.
 val apiBaseUrlProp: String = (project.findProperty("apiBaseUrl") as String?) ?: ""
 
+// Chave gratuita do modelo: vem de android/secrets.properties (IGNORADO pelo git) ou de -PgroqApiKey=...
+// Ela entra no app para funcionar sem cadastro; por isso nao pode ir para o repositorio.
+val groqApiKeyProp: String = run {
+    val arquivo = rootProject.file("secrets.properties")
+    val doArquivo = if (arquivo.exists()) {
+        arquivo.readLines().firstOrNull { it.startsWith("groqApiKey=") }?.substringAfter("=")?.trim().orEmpty()
+    } else ""
+    doArquivo.ifBlank { (project.findProperty("groqApiKey") as String?) ?: "" }
+}
+
 android {
     namespace = "br.fiap.clickbusacessivel"
     compileSdk {
@@ -23,6 +33,7 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrlProp\"")
+        buildConfigField("String", "GROQ_API_KEY", "\"$groqApiKeyProp\"")
     }
 
     buildTypes {

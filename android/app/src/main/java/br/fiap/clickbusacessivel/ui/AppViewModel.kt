@@ -111,16 +111,11 @@ class AppViewModel : ViewModel() {
     var processandoGestao by mutableStateOf(false); private set
     var mensagemSucesso by mutableStateOf<String?>(null); private set
 
-    // ---- diagnostico da conversa: mostra exatamente o que o app ouviu e o que respondeu ----
-    data class TurnoDeVoz(val ouviu: String, val acao: String, val resposta: String, val erro: Boolean = false)
-
-    var historicoDeVoz by mutableStateOf<List<TurnoDeVoz>>(emptyList()); private set
-
+    // ---- diagnostico da conversa: vai para arquivo (files/voz.log), nunca para a interface ----
     private fun registrarTurno(ouviu: String, acao: String, resposta: String, erro: Boolean = false) {
-        historicoDeVoz = (historicoDeVoz + TurnoDeVoz(ouviu.take(160), acao, resposta.take(200), erro)).takeLast(12)
+        val marca = if (erro) "ERRO" else acao
+        ServiceLocator.registro?.registrar("voz", "disse: \"$ouviu\" -> $marca: $resposta")
     }
-
-    fun limparHistoricoDeVoz() { historicoDeVoz = emptyList() }
 
     // ---- entendimento da fala por modelo (chave gratuita, guardada no aparelho) ----
     var chaveDoModelo by mutableStateOf(""); private set
@@ -664,6 +659,7 @@ class AppViewModel : ViewModel() {
             ServiceLocator.voice.erro.collect { aviso ->
                 if (!aviso.isNullOrBlank()) registrarTurno("(não foi possível ouvir)", "microfone", aviso, erro = true)
             }
+            // registra tambem o que o modelo entendeu, quando ele e usado
         }
         // Sessao expirada (ex.: servidor reiniciado): o app entra de novo sozinho, sem incomodar.
         ServiceLocator.api.renovarSessao = {

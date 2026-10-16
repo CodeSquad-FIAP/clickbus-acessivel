@@ -12,9 +12,13 @@ class PreferenciasDeModelo(context: Context) {
 
     private val prefs = context.applicationContext.getSharedPreferences("clickbus_modelo", Context.MODE_PRIVATE)
 
+    /** Chave em uso: a que estiver salva no aparelho ou a embutida no app (automatica). */
     var chave: String
-        get() = prefs.getString("chave", "") ?: ""
+        get() = (prefs.getString("chave", "") ?: "").ifBlank { embutida }
         set(valor) = prefs.edit().putString("chave", valor.trim()).apply()
+
+    /** Chave que veio no build (android/secrets.properties, fora do repositorio). */
+    private val embutida: String get() = runCatching { br.fiap.clickbusacessivel.BuildConfig.GROQ_API_KEY }.getOrDefault("")
 
     var modelo: String
         get() = prefs.getString("modelo", ProvedorGroq.MODELO_PADRAO) ?: ProvedorGroq.MODELO_PADRAO

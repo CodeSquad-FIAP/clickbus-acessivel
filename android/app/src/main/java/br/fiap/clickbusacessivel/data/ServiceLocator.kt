@@ -5,6 +5,7 @@ import br.fiap.clickbusacessivel.core.config.AppConfig
 import br.fiap.clickbusacessivel.data.local.ArmazemEmArquivo
 import br.fiap.clickbusacessivel.data.local.PreferenciasDeModelo
 import br.fiap.clickbusacessivel.data.local.QrComZxing
+import br.fiap.clickbusacessivel.data.local.RegistroDaConversa
 import br.fiap.clickbusacessivel.data.remote.ApiClient
 import br.fiap.clickbusacessivel.data.repository.AuthLocais
 import br.fiap.clickbusacessivel.data.repository.AuthRemotos
@@ -52,8 +53,12 @@ object ServiceLocator {
     var modoLocal: Boolean = true
         private set
 
-    /** Chave do modelo de entendimento (fica no aparelho, nao no repositorio). */
+    /** Chave do modelo de entendimento (vem do build, fora do repositorio). */
     lateinit var modelo: PreferenciasDeModelo
+        private set
+
+    /** Registro da conversa em arquivo, para diagnostico (nao aparece na interface). */
+    var registro: RegistroDaConversa? = null
         private set
 
     private var realtime: MotorDeVozTempoReal? = null
@@ -85,6 +90,7 @@ object ServiceLocator {
                 gerarQr = QrComZxing()
             )
             val preferenciasDoModelo = PreferenciasDeModelo(app)
+            registro = RegistroDaConversa(app)
             trips = TripsLocais(motor)
             auth = AuthLocais(app)
             bookings = BookingsLocais(motor)

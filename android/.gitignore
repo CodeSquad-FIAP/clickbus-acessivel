@@ -9,3 +9,4 @@ captures/
 *.apk
 *.aab
 app/release/
+secrets.properties
