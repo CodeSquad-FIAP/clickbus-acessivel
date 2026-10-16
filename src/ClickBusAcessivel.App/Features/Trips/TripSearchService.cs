@@ -55,7 +55,7 @@ public class TripSearchService
         return new BoardingInfoDto(
             boarding.TripId, boarding.Status, boarding.Platform, boarding.Gate,
             boarding.BoardingStartsAt.ToString("HH:mm"), boarding.Instructions,
-            boarding.UpdatedAt.ToString("dd/MM 'as' HH:mm"), _catalog.SourceKind, IsSimulated,
+            boarding.UpdatedAt.ToString("dd/MM 'às' HH:mm"), _catalog.SourceKind, IsSimulated,
             "Informacao de embarque de demonstracao: plataforma e portao sao simulados.");
     }
 
@@ -64,7 +64,7 @@ public class TripSearchService
         o.Departure.ToString("dd/MM/yyyy"), o.Departure.ToString("HH:mm"), o.Arrival.ToString("HH:mm"),
         Duration(o.Duration), o.PriceBrl, Money(o.PriceBrl), o.AvailableSeats, o.ServiceClass);
 
-    private static string Label(DateTime dt) => dt.ToString("dd/MM/yyyy 'as' HH:mm");
+    private static string Label(DateTime dt) => dt.ToString("dd/MM/yyyy 'às' HH:mm");
     private static string Money(decimal v) => v.ToString("C", new System.Globalization.CultureInfo("pt-BR"));
     private static string Duration(TimeSpan d) => $"{(int)d.TotalHours}h{d.Minutes:00}";
 }

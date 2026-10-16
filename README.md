@@ -22,7 +22,70 @@ conversa em português do Brasil, pensado para quem tem dificuldade ou impossibi
 | Validação de entrada e textos em pt-BR | Fase 4-06 (Internacionalização e Validação) |
 | Android/Kotlin observado como referência de UX mobile | Fases 1 e 3 (Mobile Development, Gestão de Estado com Compose) |
 
-## Como instalar e executar
+## Aplicativo Android (foco principal do produto)
+
+O app é **nativo em Kotlin + Jetpack Compose (Material 3)**, com navegação por barra inferior e
+uma jornada de compra em telas dedicadas — não é um site responsivo.
+
+```
+android/
+  app/src/main/java/br/fiap/clickbusacessivel/
+    core/design/      tokens: cores, tipografia (Nunito Sans), espaçamentos, tema (claro/escuro)
+    core/ui/components/  componentes reutilizáveis (cartões, botões grandes, faixas de aviso,
+                         estados de carregando/vazio/erro, grade de assentos, campo de texto)
+    data/             Ktor + DTOs + mapeadores + repositórios + ServiceLocator (DI manual)
+    domain/           modelos de tela e ApiException (RFC 7807 traduzido para pt-BR)
+    feature/          home, search, results, seats, review, ticket, trips, voice, profile
+    navigation/       NavHost + barra inferior + barra superior com voltar
+    voice/            RealtimeVoiceClient (WebRTC) + LocalVoiceEngine + VoiceController
+  app/src/test/       21 testes unitários (paleta/contraste, período, erros, contratos da API)
+```
+
+### Como compilar e rodar o app
+
+```bash
+cd android
+./gradlew :app:assembleDebug          # APK em app/build/outputs/apk/debug/
+./gradlew :app:testDebugUnitTest      # 21 testes unitários (sem emulador)
+```
+
+Com a API rodando no host (porta 5199), aponte o emulador para ela. Por padrão o build usa
+`http://10.0.2.2:5199` (rota padrão do emulador para o host). Se o firewall do Windows bloquear,
+use o encaminhamento do adb, que não exige administrador:
+
+```bash
+adb reverse tcp:5199 tcp:5199
+./gradlew :app:assembleDebug -PapiBaseUrl=http://127.0.0.1:5199
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+adb shell am start -n br.fiap.clickbusacessivel/.MainActivity
+```
+
+### Identidade visual
+
+Combinação das duas marcas, com contraste verificado por teste automatizado (WCAG AA, 4,5:1):
+
+- **ClickBus** conduz a ação (roxo elétrico `#A528FF`, mauve `#DCADFF`, azul `#085DA8`, verde `#20B16D`);
+- **FIAP** entra como acento institucional (magenta `#ED145B`, preto `#0E0F10`, cinzas `#75838B`/`#ACC1CC`);
+- tipografia **Nunito Sans** em quatro pesos; espaçamentos em múltiplos de 4 dp; alvos de toque ≥ 48 dp.
+
+### Voz em tempo real no app
+
+- **Com chave configurada no servidor**: o app pede a sessão a `POST /api/voice/session`, recebe a
+  **credencial efêmera** e conecta por **WebRTC** em `POST /v1/realtime/calls`, com o canal de eventos
+  `oai-events` — o mesmo fluxo de voz do ChatGPT. Transcrição, interrupção (barge-in) e chamadas de
+  ferramenta trafegam nesse canal; toda ferramenta é executada pelo servidor.
+- **Sem chave**: o app usa a voz do próprio aparelho (reconhecimento e síntese locais) e continua
+  funcional, deixando claro na tela qual modo está ativo.
+
+### Acessibilidade do app
+
+- todo elemento interativo tem rótulo falado (`contentDescription`), estado descrito em texto
+  (“Assento 28, ocupado”; “Microfone: ouvinte”) e alvo ≥ 48 dp;
+- estados de carregamento, vazio, erro e sem conexão em todas as listas e fluxos;
+- preferências no Perfil: texto maior, reduzir animações, respostas faladas e preferir voz;
+- a jornada inteira existe em texto/toque — a voz nunca é o único caminho.
+
+## Como instalar e executar a API
 
 Pré-requisito: **.NET SDK 10**.
 

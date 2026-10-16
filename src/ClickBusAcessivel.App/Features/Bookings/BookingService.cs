@@ -174,7 +174,7 @@ public class BookingService
 
         var difference = (target.PriceBrl - trip.PriceBrl) * chosen.Count;
         var money = difference > 0 ? $"custo adicional simulado de {difference:C}" : difference < 0 ? $"credito simulado de {Math.Abs(difference):C}" : "sem diferenca de preco";
-        ConfirmationPolicy.RequireExplicitConfirmation(confirmation, $"remarcar para {target.Departure:dd/MM 'as' HH:mm} ({money})");
+        ConfirmationPolicy.RequireExplicitConfirmation(confirmation, $"remarcar para {target.Departure:dd/MM 'às' HH:mm} ({money})");
 
         ReleaseSeats(trip, booking.Seats.Select(s => s.SeatNumber));
         foreach (var seat in chosen) seat.IsAvailable = false;
@@ -211,8 +211,8 @@ public class BookingService
 
         return new TicketDto(
             booking.Id, ticket.Code, TicketCode.PngDataUri(ticket.QrPayload),
-            $"{trip.Origin?.DisplayName} -> {trip.Destination?.DisplayName} ({trip.Company?.Name})", booking.PassengerName,
-            trip.Departure.ToString("dd/MM/yyyy 'as' HH:mm"),
+            $"{trip.Origin?.DisplayName} → {trip.Destination?.DisplayName} ({trip.Company?.Name})", booking.PassengerName,
+            trip.Departure.ToString("dd/MM/yyyy 'às' HH:mm"),
             booking.Seats.Select(s => s.SeatNumber).OrderBy(n => n).ToList(),
             boarding is null ? "Consulte a plataforma no painel do terminal." : $"{boarding.Platform}, {boarding.Gate}. {boarding.Instructions}",
             "Bilhete demonstrativo: nao vale embarque real.");
@@ -261,14 +261,14 @@ public class BookingService
         return new BookingSummaryDto(
             booking.Id, booking.Status.ToString(), statusLabel,
             trip.Id, trip.Company?.Name ?? "", trip.Origin?.DisplayName ?? "", trip.Destination?.DisplayName ?? "",
-            trip.Departure.ToString("dd/MM/yyyy 'as' HH:mm"),
+            trip.Departure.ToString("dd/MM/yyyy 'às' HH:mm"),
             $"{(int)trip.Duration.TotalHours}h{trip.Duration.Minutes:00}",
             booking.Seats.Select(s => s.SeatNumber).OrderBy(n => n).ToList(),
             booking.TotalPriceBrl, booking.TotalPriceBrl.ToString("C", new System.Globalization.CultureInfo("pt-BR")),
             booking.ConfirmationCode, booking.PaymentIsSimulated,
             booking.Status == BookingStatus.Confirmed && booking.ChangeCount < MaxTicketChanges,
             booking.RefundBrl.HasValue ? $"Reembolso simulado: {booking.RefundBrl.Value.ToString("C", new System.Globalization.CultureInfo("pt-BR"))}" : null,
-            booking.CreatedAt.ToString("dd/MM 'as' HH:mm"),
+            booking.CreatedAt.ToString("dd/MM 'às' HH:mm"),
             nextStep, Disclaimer);
     }
 }
