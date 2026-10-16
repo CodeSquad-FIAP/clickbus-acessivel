@@ -49,8 +49,20 @@ class InterpretadorLocal(private val motor: MotorLocal) {
             return minhasViagens(contexto)
         if (contem(texto, "onde eu embarco", "qual plataforma", "qual portao", "informacao de embarque", "que horas o embarque"))
             return embarque(contexto)
-        if (contem(texto, "meu bilhete", "mostra o bilhete", "mostrar bilhete", "codigo do bilhete", "quero meu codigo"))
+        if (contem(texto, "meu bilhete", "mostra o bilhete", "mostrar bilhete", "codigo do bilhete", "quero meu codigo",
+                "ver bilhete", "bilhete e embarque", "abrir o bilhete"))
             return bilhete(contexto)
+        // coisas que a pessoa lê na tela e fala em voz alta
+        if (contem(texto, "escolher esta viagem", "escolher essa viagem", "quero essa viagem") && contexto.origemId != null)
+            return escolherViagem(texto, contexto, listar = true)
+                ?: resposta("Não encontrei opções para esse dia.", "nenhuma", contexto, ok = false)
+        if (contem(texto, "pesquisar passagens", "pesquisar viagens", "buscar passagens", "fazer a busca")) {
+            val origem = cidadesPorId[contexto.origemId]?.nome
+            val destino = cidadesPorId[contexto.destinoId]?.nome
+            if (origem != null && destino != null)
+                return buscar("de $origem para $destino", contexto)
+                    ?: resposta("Não encontrei opções para esse dia.", "nenhuma", contexto, ok = false)
+        }
         if (contem(texto, "cancelar viagem", "cancelar a viagem", "quero cancelar", "cancela a viagem", "desistir da viagem", "cancelamento"))
             return iniciarCancelamento(contexto)
         if (contem(texto, "remarcar", "remarcacao", "mudar a viagem", "trocar a viagem", "outro horario"))
@@ -67,13 +79,13 @@ class InterpretadorLocal(private val motor: MotorLocal) {
 
         // 4) comprar a viagem JA escolhida (se ainda nao ha viagem, "quero comprar ... de X para Y"
         //    e uma busca: a frase abaixo continua para o passo de busca)
+        // Radicais em vez de conjugacoes: "prepara" cobre preparar / prepara / prepare / preparo.
+        // Isso e o que faz entender o jeito de falar de cada pessoa.
         if (contexto.viagemId != null && contem(texto,
-                "quero comprar", "pode comprar", "vou comprar", "fechar a compra", "fazer a compra", "quero a compra",
-                "preparar a compra", "prepara a compra", "preparar compra", "prepara a reserva", "preparar a reserva",
-                "quero reservar", "pode reservar", "fazer a reserva", "fazer a reserva", "iniciar a compra",
-                "seguir para a compra", "ir para a compra", "pode preparar", "vamos comprar", "comprar essa",
-                "comprar essa viagem", "quero essa", "quero esse", "essa mesmo", "fechar pedido", "fechar a viagem",
-                "fechar", "vamos fechar", "pode fechar", "fechado", "bora", "vamos nessa", "quero essa mesma"))
+                "prepar", "compra", "comprar", "fech", "bora", "reserv", "iniciar a compra",
+                "seguir para a compra", "ir para a compra", "quero essa", "quero esse", "essa mesmo",
+                "vamos nessa", "revisar e continuar", "revisar compra", "continuar a compra",
+                "pode continuar", "finaliz"))
             return prepararCompra(contexto)
 
         // 4) assento: numero junto da palavra "assento" NUNCA e horario nem escolha de viagem
@@ -665,6 +677,11 @@ class InterpretadorLocal(private val motor: MotorLocal) {
         if (contem(texto, "assento", "assentos", "poltrona", "cadeira")) return null
         Regex("\\b([01]?\\d|2[0-3])\\s*(:|h|hora)?\\s*([0-5]\\d)\\b").find(texto)?.let { m ->
             m.groupValues[1].toIntOrNull()?.let { hora -> m.groupValues[3].toIntOrNull()?.let { return hora to it } }
+        }
+        Regex("\\b([01]?\\d|2[0-3])\\s*(?:horas?|h)?\\s*e\\s*([0-5]?\\d)\\s*(?:minutos?)?\\b").find(texto)?.let { m ->
+            val hora = m.groupValues[1].toIntOrNull()
+            val minuto = m.groupValues[2].toIntOrNull()
+            if (hora != null && minuto != null && hora <= 23 && minuto <= 59) return hora to minuto
         }
         Regex("\\b(?:as|a|das)\\s+([01]?\\d|2[0-3])\\b").find(texto)?.let { m ->
             m.groupValues[1].toIntOrNull()?.let { return it to 0 }

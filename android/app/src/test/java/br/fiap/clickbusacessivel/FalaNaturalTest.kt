@@ -6,6 +6,7 @@ import br.fiap.clickbusacessivel.local.GeradorDeQr
 import br.fiap.clickbusacessivel.local.InterpretadorLocal
 import br.fiap.clickbusacessivel.local.MotorLocal
 import br.fiap.clickbusacessivel.local.ReservaLocal
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -82,6 +83,27 @@ class FalaNaturalTest {
             "minhas viagens" to "viagens",
             contexto = confirmado
         )
+    }
+
+    @Test fun `frases reais da usuaria (do print do diagnostico)`() {
+        val busca = voz.interpretar("quero uma passagem de São Paulo para o Rio amanhã", ContextoLocal())
+        val comViagem = ContextoLocal.ler(voz.interpretar("quero a primeira", ContextoLocal.ler(busca.contexto)).contexto)
+        val comAssento = ContextoLocal.ler(voz.interpretar("Quero o assento 5.", comViagem).contexto)
+
+        // "Prepare a compra." caia em "Nao entendi o pedido" (conjugacao diferente)
+        val preparo = voz.interpretar("Prepare a compra.", comAssento)
+        assertEquals("revisao", preparo.acao)
+
+        // ela le o rotulo do botao na tela e fala (contexto novo, sem rascunho anterior)
+        val outraViagem = ContextoLocal.ler(voz.interpretar("quero a primeira",
+            ContextoLocal.ler(voz.interpretar("quero uma passagem de São Paulo para o Rio depois de amanhã", ContextoLocal()).contexto)).contexto)
+        val rotulo = voz.interpretar("Revisar e continuar.", outraViagem)
+        assertEquals("rotulo do botao -> acao " + rotulo.acao + " | " + rotulo.fala.take(80), "revisao", rotulo.acao)
+
+        // horario falado por extenso, como na frase longa que ela falou
+        val extenso = voz.interpretar("Eu quero a viagem que sairá das 18 horas e 45 minutos da Viação Cometa.", ContextoLocal.ler(busca.contexto))
+        assertEquals("assentos", extenso.acao)
+        assertTrue("fala=" + extenso.fala, extenso.fala.contains("18:45"))
     }
 
     @Test fun `formas de filtrar`() {
