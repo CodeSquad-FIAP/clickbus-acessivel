@@ -106,6 +106,22 @@ class FalaNaturalTest {
         assertTrue("fala=" + extenso.fala, extenso.fala.contains("18:45"))
     }
 
+    @Test fun `escolher pelo nome da empresa (frases do print)`() {
+        val busca = voz.interpretar("Quero uma passagem de São Paulo para o Rio amanhã", ContextoLocal())
+        val contexto = ContextoLocal.ler(busca.contexto)
+
+        // "Pegue a da aviação cometa." caia em "Nao entendi o pedido"
+        val pegou = voz.interpretar("Pegue a da aviação cometa.", contexto)
+        assertEquals("acao=" + pegou.acao + " | " + pegou.fala.take(80), "assentos", pegou.acao)
+        assertTrue("fala=" + pegou.fala, pegou.fala.contains("Cometa"))
+
+        // variacoes da mesma ideia
+        listOf("quero a da cometa", "pega a da 1001", "a da util", "quero a da 1001").forEach { frase ->
+            val r = voz.interpretar(frase, contexto)
+            assertEquals("falhou em: $frase -> " + r.fala.take(60), "assentos", r.acao)
+        }
+    }
+
     @Test fun `formas de filtrar`() {
         conferir(
             "quais são as mais baratas?" to "resultados",

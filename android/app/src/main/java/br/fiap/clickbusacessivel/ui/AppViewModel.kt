@@ -575,7 +575,6 @@ class AppViewModel : ViewModel() {
         val limpo = texto.trim()
         if (limpo.isEmpty()) return
         voz.registrar(limpo, doUsuario = true)
-        registrarTurno(limpo, "processando", "…")
         viewModelScope.launch {
             try {
                 val resposta = voiceRepo.interpretar(limpo, contextoVoz)

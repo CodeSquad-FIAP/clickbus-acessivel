@@ -121,7 +121,8 @@ class InterpretadorLocal(private val motor: MotorLocal) {
         }
 
         // 5) escolha entre as opcoes ja encontradas
-        if (contexto.origemId != null && contexto.destinoId != null && pareceEscolha(texto)) {
+        if (contexto.origemId != null && contexto.destinoId != null &&
+            (pareceEscolha(texto) || falaDeEmpresa(texto, contexto))) {
             val escolhida = escolherViagem(texto, contexto, listar = false)
             if (escolhida != null) return escolhida
             // pediu para escolher mas nao disse qual: le as opcoes que estao na tela
@@ -202,7 +203,7 @@ class InterpretadorLocal(private val motor: MotorLocal) {
         val volta = dataDaVolta(texto)
         val pedeIdaEVolta = texto.contains("volta")
         // "escolhe a mais barata" / "pega a segunda" e uma ESCOLHA, nao um filtro
-        if (contem(texto, "escolhe", "escolher", "seleciona", "selecionar", "pega", "fica com", "quero a viagem", "quero a opcao"))
+        if (contem(texto, "escolh", "selecion", "peg", "fica com", "quero a viagem", "quero a opcao"))
             return null
 
         if (!limpar && ordem == null && periodo == null && direto == null && classe == null && volta == null && !pedeIdaEVolta)
@@ -703,6 +704,11 @@ class InterpretadorLocal(private val motor: MotorLocal) {
         }
         indicePedido(texto)?.let { return opcoes.getOrNull(it) }
 
+        // escolha pelo nome da operadora: "pega a da Cometa", "quero a da 1001", "a da Util"
+        opcoes.firstOrNull { opcao ->
+            normalizar(opcao.viaacao).split(" ").any { palavra -> palavra.length >= 3 && texto.contains(palavra) }
+        }?.let { return it }
+
         acharHora(texto)?.let { (hora, minuto) ->
             opcoes.firstOrNull { it.partida == "%02d:%02d".format(hora, minuto) }?.let { return it }
             opcoes.firstOrNull { it.partida.startsWith("%02d:".format(hora)) }?.let { return it }
@@ -716,8 +722,8 @@ class InterpretadorLocal(private val motor: MotorLocal) {
         contem(texto, "primeira", "primeiro", "segunda", "segundo", "terceira", "terceiro", "quarta", "quarto",
             "quinta", "quinto", "sexta", "sexto", "ultima", "ultimo", "mais barata", "mais barato",
             "mais confortavel", "melhor", "leito", "cama", "executivo", "semi leito", "convencional",
-            "quero a das", "pega a das", "a das", "escolhe", "escolher", "seleciona", "selecionar",
-            "opcao", "viagem numero", "a viagem de", "quero essa viagem", "fica com") ||
+            "quero a das", "pega a das", "a das", "opcao", "viagem numero", "a viagem de",
+            "quero essa viagem", "fica com", "peg", "escolh", "selecion") ||
             acharHora(texto) != null || indicePedido(texto) != null
 
     private fun conforto(classe: String): Int = when (classe) {
@@ -731,6 +737,16 @@ class InterpretadorLocal(private val motor: MotorLocal) {
         LocalDate.now().plusDays(1) -> "amanhã"
         LocalDate.now().plusDays(2) -> "depois de amanhã"
         else -> "dia ${"%02d/%02d".format(data.dayOfMonth, data.monthValue)}"
+    }
+
+    /** A pessoa citou o nome de uma das empresas que estao nos resultados? ("a da Cometa") */
+    private fun falaDeEmpresa(texto: String, contexto: ContextoLocal): Boolean {
+        val origem = contexto.origemId ?: return false
+        val destino = contexto.destinoId ?: return false
+        val data = runCatching { LocalDate.parse(contexto.data) }.getOrElse { LocalDate.now() }
+        return motor.buscar(origem, destino, data, contexto.passageiros.coerceAtLeast(1)).any { opcao ->
+            normalizar(opcao.viaacao).split(" ").any { palavra -> palavra.length >= 3 && texto.contains(palavra) }
+        }
     }
 
     /** "opcao 3", "viagem 3", "a numero 3" ou "a terceira posicao" -> indice na lista (0 = primeira). */
