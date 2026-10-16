@@ -111,6 +111,17 @@ class AppViewModel : ViewModel() {
     var processandoGestao by mutableStateOf(false); private set
     var mensagemSucesso by mutableStateOf<String?>(null); private set
 
+    // ---- diagnostico da conversa: mostra exatamente o que o app ouviu e o que respondeu ----
+    data class TurnoDeVoz(val ouviu: String, val acao: String, val resposta: String, val erro: Boolean = false)
+
+    var historicoDeVoz by mutableStateOf<List<TurnoDeVoz>>(emptyList()); private set
+
+    private fun registrarTurno(ouviu: String, acao: String, resposta: String, erro: Boolean = false) {
+        historicoDeVoz = (historicoDeVoz + TurnoDeVoz(ouviu.take(160), acao, resposta.take(200), erro)).takeLast(12)
+    }
+
+    fun limparHistoricoDeVoz() { historicoDeVoz = emptyList() }
+
     // ---- entendimento da fala por modelo (chave gratuita, guardada no aparelho) ----
     var chaveDoModelo by mutableStateOf(""); private set
     var modeloConfigurado by mutableStateOf(false); private set
@@ -141,7 +152,7 @@ class AppViewModel : ViewModel() {
                 usarNomeDaConta()
                 if (ServiceLocator.modoLocal) {
                     chaveDoModelo = ServiceLocator.modelo.chave
-                    modeloConfigurado = ServiceLocator.modelo.configurado
+                    modeloConfigurado = ServiceLocator.modelo.emUso
                 }
                 prepararVoz()
             } catch (erro: ApiException) {
@@ -328,11 +339,20 @@ class AppViewModel : ViewModel() {
     // ---------------- entendimento por modelo ----------------
     fun definirChaveDoModelo(valor: String) { chaveDoModelo = valor }
 
+    fun alternarUsoDoModelo() {
+        if (!ServiceLocator.modoLocal) return
+        ServiceLocator.modelo.ligado = !ServiceLocator.modelo.ligado
+        modeloConfigurado = ServiceLocator.modelo.emUso
+        resultadoDoModelo = if (ServiceLocator.modelo.ligado) "Modelo ligado: entende fala livre."
+        else "Modelo desligado: usando apenas as regras locais."
+    }
+
     /** Salva a chave gratuita no aparelho e ja testa o entendimento com uma frase falada de verdade. */
     fun salvarChaveDoModelo() {
         if (!ServiceLocator.modoLocal) return
         ServiceLocator.modelo.chave = chaveDoModelo
-        modeloConfigurado = ServiceLocator.modelo.configurado
+        ServiceLocator.modelo.ligado = true
+        modeloConfigurado = ServiceLocator.modelo.emUso
         resultadoDoModelo =
             if (modeloConfigurado) "Chave salva neste aparelho. O assistente agora entende fala livre."
             else "Sem chave: o assistente continua pelas regras locais."
@@ -554,6 +574,7 @@ class AppViewModel : ViewModel() {
         val limpo = texto.trim()
         if (limpo.isEmpty()) return
         voz.registrar(limpo, doUsuario = true)
+        registrarTurno(limpo, "processando", "…")
         viewModelScope.launch {
             try {
                 val resposta = voiceRepo.interpretar(limpo, contextoVoz)
@@ -561,10 +582,12 @@ class AppViewModel : ViewModel() {
                 voz.registrar(resposta.fala, doUsuario = false)
                 falar(resposta.fala)
                 aplicarAcaoDaVoz(resposta)
+                registrarTurno(limpo, resposta.acao, resposta.fala)
             } catch (erro: Exception) {
                 val aviso = (erro as? ApiException)?.message ?: "Não consegui falar com o serviço agora."
                 voz.registrar(aviso, doUsuario = false)
                 voz.relatarErro(aviso)
+                registrarTurno(limpo, "erro", aviso, erro = true)
             }
         }
     }
@@ -637,6 +660,12 @@ class AppViewModel : ViewModel() {
         .trim()
 
     init {
+        // Se a escuta falhar (nada reconhecido, permissao, aparelho), isso aparece no diagnostico.
+        viewModelScope.launch {
+            ServiceLocator.voice.erro.collect { aviso ->
+                if (!aviso.isNullOrBlank()) registrarTurno("(não foi possível ouvir)", "microfone", aviso, erro = true)
+            }
+        }
         // Sessao expirada (ex.: servidor reiniciado): o app entra de novo sozinho, sem incomodar.
         ServiceLocator.api.renovarSessao = {
             runCatching { auth.entrar("demo@exemplo.com", "demo12345"); true }.getOrDefault(false)

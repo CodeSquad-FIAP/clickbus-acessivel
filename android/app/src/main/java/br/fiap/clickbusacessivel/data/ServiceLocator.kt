@@ -90,7 +90,7 @@ object ServiceLocator {
             voiceRepo = VoiceLocal(
                 motor = motor,
                 cerebro = CerebroDeModelo(preferenciasDoModelo.provedor()),
-                modeloAtivo = { preferenciasDoModelo.configurado }
+                modeloAtivo = { preferenciasDoModelo.emUso }
             )
             modelo = preferenciasDoModelo
         }

@@ -70,12 +70,13 @@ class InterpretadorLocal(private val motor: MotorLocal) {
                 "preparar a compra", "prepara a compra", "preparar compra", "prepara a reserva", "preparar a reserva",
                 "quero reservar", "pode reservar", "fazer a reserva", "fazer a reserva", "iniciar a compra",
                 "seguir para a compra", "ir para a compra", "pode preparar", "vamos comprar", "comprar essa",
-                "comprar essa viagem", "quero essa", "quero esse", "essa mesmo", "fechar pedido", "fechar a viagem"))
+                "comprar essa viagem", "quero essa", "quero esse", "essa mesmo", "fechar pedido", "fechar a viagem",
+                "fechar", "vamos fechar", "pode fechar", "fechado", "bora", "vamos nessa", "quero essa mesma"))
             return prepararCompra(contexto)
 
         // 4) assento: numero junto da palavra "assento" NUNCA e horario nem escolha de viagem
         val numeros = numerosDeAssento(texto)
-        if (contem(texto, "assento", "assentos", "poltrona", "cadeira")) {
+        if (falaDeAssento(texto)) {
             val guardados = if (numeros.isNotEmpty()) numeros else contexto.assentos
             if (contexto.viagemId == null) {
                 // ainda nao escolheu a viagem: guarda o assento e pede a escolha
@@ -231,7 +232,7 @@ class InterpretadorLocal(private val motor: MotorLocal) {
                 else -> append("Atualizei os filtros. ")
             }
             if (volta != null) append("Anotei a volta para ${diaFalado(volta)}. Você alterna entre Ida e Volta na tela. ")
-            append("São ${lista.size} opção${if (lista.size > 1) "ões" else ""} $comoEsta nesse dia. ")
+            append("São ${lista.size} ${if (lista.size > 1) "opções" else "opção"} $comoEsta nesse dia. ")
             append("A melhor agora sai ${melhor.partida}, ${melhor.viaacao}, ${melhor.classe}, ${melhor.paradasLabel}, ${melhor.precoLabel}. ")
             append("Já está na tela.")
         }
@@ -551,10 +552,27 @@ class InterpretadorLocal(private val motor: MotorLocal) {
 
     private fun comoAchado(cidade: CatalogoLocal.CidadeLocal) = Achado(cidade.id, cidade.rotulo, cidade.nome, 0)
 
+    private val diasDaSemana = linkedMapOf(
+        "domingo" to 0, "segunda" to 1, "terca" to 2, "quarta" to 3,
+        "quinta" to 4, "sexta" to 5, "sabado" to 6
+    )
+
     private fun acharData(texto: String): LocalDate? {
         if (contem(texto, "depois de amanha")) return LocalDate.now().plusDays(2)
         if (contem(texto, "amanha")) return LocalDate.now().plusDays(1)
         if (contem(texto, "hoje", "hoje mesmo", "daqui a pouco")) return LocalDate.now()
+
+        // dia da semana falado: "sábado", "no próximo sábado", "sexta que vem"
+        diasDaSemana.entries.firstOrNull { (nome, _) -> contem(texto, nome) }?.let { (_, alvo) ->
+            var dia = LocalDate.now()
+            var passos = 0
+            while (dia.dayOfWeek.value % 7 != alvo && passos < 7) {
+                dia = dia.plusDays(1)
+                passos++
+            }
+            if (contem(texto, "proximo", "proxima", "que vem", "semana que vem")) dia = dia.plusWeeks(1)
+            return dia
+        }
 
         Regex("(\\d{1,2})\\s*(/|de|\\s)\\s*(\\d{1,2})(\\s*(/|de|\\s)\\s*(\\d{4}))?").find(texto)?.let { m ->
             val dia = m.groupValues[1].toIntOrNull()
@@ -583,11 +601,23 @@ class InterpretadorLocal(private val motor: MotorLocal) {
         return valor.toIntOrNull()?.coerceIn(1, 10) ?: numerosPorExtenso[valor]
     }
 
+    /** A pessoa esta falando de assento? ("assento 17", "me bota no 17", "quero sentar no 20"). */
+    private fun falaDeAssento(texto: String): Boolean {
+        if (contem(texto, "assento", "assentos", "poltrona", "cadeira", "janela", "corredor")) return true
+        return contem(texto, "sentar", "senta", "bota", "bote", "coloca", "coloque", "me poe", "me ponha",
+            "lugar", "lugares") && numerosDeAssento(texto).isNotEmpty()
+    }
+
     private fun numerosDeAssento(texto: String): List<Int> {
         val numeros = ArrayList<Int>()
         Regex("(assento|assentos|poltrona|cadeira)\\s+(\\d{1,2})").findAll(texto).forEach { m ->
             m.groupValues[2].toIntOrNull()?.let { if (it in 1..44) numeros.add(it) }
         }
+        // "me bota no 17", "quero sentar no 20", "coloca no 3"
+        Regex("(sentar|senta|bota|bote|coloca|coloque|me poe|me ponha|quero o|quero a)\\s+(no|na|o|a)?\\s*(\\d{1,2})\\b")
+            .findAll(texto).forEach { m ->
+                m.groupValues[3].toIntOrNull()?.let { if (it in 1..44) numeros.add(it) }
+            }
         return numeros.distinct()
     }
 

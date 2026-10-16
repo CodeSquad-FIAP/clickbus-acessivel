@@ -121,7 +121,7 @@ class VoiceLocal(
      */
     override suspend fun interpretar(texto: String, contexto: String?): RespostaInterpretada {
         val ctx = ContextoLocal.ler(contexto)
-        val canonico = cerebro?.let { runCatching { it.reformular(texto, ctx) }.getOrNull() }
+        val canonico = if (modeloAtivo()) cerebro?.let { runCatching { it.reformular(texto, ctx) }.getOrNull() } else null
         val podeUsar = canonico != null &&
             (!canonico.contains("sim, confirmo") || PoliticaDeConfirmacao.eConfirmacaoExplicita(texto))
         if (podeUsar) {

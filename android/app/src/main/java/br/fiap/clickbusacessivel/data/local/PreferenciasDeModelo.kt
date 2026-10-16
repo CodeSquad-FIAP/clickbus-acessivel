@@ -24,7 +24,15 @@ class PreferenciasDeModelo(context: Context) {
         get() = prefs.getString("endereco", "") ?: ""
         set(valor) = prefs.edit().putString("endereco", valor.trim()).apply()
 
+    /** Liga/desliga o uso do modelo sem apagar a chave (util para comparar com as regras). */
+    var ligado: Boolean
+        get() = prefs.getBoolean("ligado", true)
+        set(valor) = prefs.edit().putBoolean("ligado", valor).apply()
+
     val configurado: Boolean get() = chave.isNotBlank()
+
+    /** O modelo so e usado quando ha chave E o uso esta ligado. */
+    val emUso: Boolean get() = configurado && ligado
 
     fun limpar() = prefs.edit().remove("chave").apply()
 

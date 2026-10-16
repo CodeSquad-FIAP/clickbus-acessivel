@@ -189,12 +189,48 @@ fun ProfileScreen(vm: AppViewModel) {
                     testTag = "botao-salvar-chave"
                 )
                 if (vm.chaveDoModelo.isNotBlank()) {
-                    Spacer(Modifier.height(Dimens.space8))
+                    Spacer(Modifier.height(Dimens.space4))
+                    Opcao(
+                        titulo = "Usar o modelo para entender a fala",
+                        descricao = "Desligue para comparar com as regras locais.",
+                        marcado = vm.modeloConfigurado,
+                        testTag = "switch-modelo",
+                        aoAlternar = { vm.alternarUsoDoModelo() }
+                    )
+                    Spacer(Modifier.height(Dimens.space4))
                     BotaoSecundario("Remover chave", { vm.removerChaveDoModelo() }, testTag = "botao-remover-chave")
                 }
                 vm.resultadoDoModelo?.let { resultado ->
                     Spacer(Modifier.height(Dimens.space12))
                     FaixaAviso(resultado, TipoAviso.INFO)
+                }
+            }
+        }
+        Spacer(Modifier.height(Dimens.space16))
+        CabecalhoSecao("O que o assistente ouviu", "Para entender o que está acontecendo quando algo falhar.")
+        Cartao {
+            Column {
+                if (vm.historicoDeVoz.isEmpty()) {
+                    Text(
+                        "Nada registrado ainda. Fale com o assistente e volte aqui: aparece a frase que ele ouviu e a resposta dada.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = AppColors.InkMuted
+                    )
+                } else {
+                    vm.historicoDeVoz.reversed().forEach { turno ->
+                        Text(
+                            (if (turno.erro) "⚠ " else "") + "Você disse: " + turno.ouviu,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            "Ação: " + turno.acao + " · " + turno.resposta,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = AppColors.InkMuted
+                        )
+                        Spacer(Modifier.height(Dimens.space8))
+                    }
+                    BotaoSecundario("Limpar histórico", { vm.limparHistoricoDeVoz() }, testTag = "limpar-historico")
                 }
             }
         }
