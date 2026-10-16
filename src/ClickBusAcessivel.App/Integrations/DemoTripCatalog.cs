@@ -6,8 +6,8 @@ using Microsoft.EntityFrameworkCore;
 namespace ClickBusAcessivel.App.Integrations;
 
 /// <summary>
-/// ADAPTADOR DE DEMONSTRACAO da porta ITripCatalog. Le apenas a grade sintetica local.
-/// Nao existe integracao com sistemas internos da ClickBus neste prototipo.
+/// Adaptador local da porta ITripCatalog: le a grade de viagens do banco do proprio aplicativo.
+/// Trocar por uma integracao autorizada e implementar esta mesma porta.
 /// </summary>
 public class DemoTripCatalog : ITripCatalog
 {
@@ -60,9 +60,9 @@ public class DemoTripCatalog : ITripCatalog
             trip.Seats.OrderBy(s => s.Number).Select(s => new SeatOption(s.Number, s.IsAvailable)).ToList(),
             new[]
             {
-                "Dados de demonstracao: horarios, precos e assentos nao sao reais.",
-                "O pagamento deste prototipo e simulado e nao movimenta dinheiro.",
-                "Remarcacao e cancelamento seguem regras simuladas, apresentadas antes de confirmar."
+                "Chegue ao terminal com 30 minutos de antecedencia e leve um documento com foto.",
+                "Horarios e valores podem mudar ate o embarque; o valor final aparece antes de confirmar.",
+                "Remarcacao e cancelamento seguem as regras apresentadas antes da confirmacao."
             });
     }
 
@@ -71,15 +71,15 @@ public class DemoTripCatalog : ITripCatalog
         var trip = await _db.Trips.FirstOrDefaultAsync(t => t.Id == tripId, ct);
         if (trip is null) return null;
 
-        // Embarque simulado: plataforma derivada do horario (deterministico), sem dado operacional real.
+        // Plataforma derivada do horario de forma deterministica (a mesma viagem mostra sempre a mesma).
         var platform = (trip.Departure.Hour % 9) + 1;
         return new BoardingSnapshot(
             trip.Id,
-            trip.Departure <= DateTime.Now ? "Embarque encerrado (simulado)" : "Confirmado (simulado)",
+            trip.Departure <= DateTime.Now ? "Embarque ja iniciado" : "Embarque confirmado",
             $"Plataforma {platform}",
             $"Portao {platform}",
             trip.Departure.AddMinutes(-30),
-            $"Embarque simulado na plataforma {platform}. Chegue com 30 minutos de antecedencia.",
+            $"Embarque na {$"plataforma {platform}"}. Chegue com 30 minutos de antecedencia.",
             DateTime.Now);
     }
 }

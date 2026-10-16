@@ -37,7 +37,6 @@ import br.fiap.clickbusacessivel.core.ui.components.EstadoCarregando
 import br.fiap.clickbusacessivel.core.ui.components.EstadoErro
 import br.fiap.clickbusacessivel.core.ui.components.FaixaAviso
 import br.fiap.clickbusacessivel.core.ui.components.LinhaResumo
-import br.fiap.clickbusacessivel.core.ui.components.SeloSimulado
 import br.fiap.clickbusacessivel.core.ui.components.TipoAviso
 import br.fiap.clickbusacessivel.domain.model.Assento
 import br.fiap.clickbusacessivel.ui.AppViewModel
@@ -66,7 +65,6 @@ fun SeatScreen(vm: AppViewModel, aoPreparar: () -> Unit) {
                                 style = MaterialTheme.typography.titleMedium,
                                 modifier = Modifier.weight(1f)
                             )
-                            SeloSimulado()
                         }
                         Spacer(Modifier.height(Dimens.space8))
                         LinhaResumo("Partida", viagem.partidaLabel)
@@ -91,12 +89,11 @@ fun SeatScreen(vm: AppViewModel, aoPreparar: () -> Unit) {
                 )
 
                 Spacer(Modifier.height(Dimens.space16))
-                CampoTexto(
-                    rotulo = "Nome de quem vai viajar",
-                    valor = vm.nomePassageiro,
-                    aoMudar = vm::definirNomePassageiro,
-                    ajuda = "Nome que aparece no bilhete.",
-                    testTag = "campo-passageiro"
+                LinhaResumo("Passageiro", vm.nomePassageiro)
+                Text(
+                    "O nome vem da sua conta e já sai no bilhete.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = AppColors.InkMuted
                 )
 
                 if (vm.erroReserva != null) {

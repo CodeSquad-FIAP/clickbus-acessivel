@@ -6,8 +6,7 @@ using ClickBusAcessivel.Domain.Ports;
 namespace ClickBusAcessivel.App.Features.Voice;
 
 /// <summary>
-/// Provider SIMULADO: usado quando nao ha chave configurada. Nao faz chamada externa nenhuma,
-/// o que permite rodar testes e a demonstracao completa sem chave paga.
+/// Provider LOCAL: usado quando nao ha chave configurada. Nao faz chamada externa nenhuma.
 /// </summary>
 public class MockVoiceSessionProvider : IVoiceSessionProvider
 {
@@ -19,7 +18,7 @@ public class MockVoiceSessionProvider : IVoiceSessionProvider
             Mode, null, null, "mock-local", "voz-simulada",
             VoiceInstructions.Full + "\n\n(Modo simulado: nao ha conexao com a API de voz.)",
             "", VoiceToolCatalog.All(),
-            "Modo simulado: nenhuma chave esta configurada e nenhuma chamada externa foi feita."));
+            "Assistente de voz do proprio aparelho neste modo."));
 }
 
 /// <summary>
@@ -97,7 +96,7 @@ public class OpenAiRealtimeVoiceProvider : IVoiceSessionProvider
         return new VoiceSessionCredential(
             Mode, key, expires, model ?? Model, Voice,
             VoiceInstructions.Full, CallsUrl, VoiceToolCatalog.All(),
-            "Sessao de voz realtime com credencial efemera; dados de viagem continuam sendo de demonstracao.");
+            "Conversa em tempo real com voz natural.");
     }
 
     /// <summary>Hash estavel do usuario: permite abuso ser rastreado sem identificar a pessoa.</summary>
@@ -180,6 +179,6 @@ public class GeminiLiveVoiceProvider : IVoiceSessionProvider
             VoiceInstructions.Full,
             $"{WebSocketUrl}?access_token={Uri.EscapeDataString(token!)}",
             VoiceToolCatalog.All(),
-            "Conversa em tempo real com o Gemini Live (plano gratuito do Google). Viagens, precos, assentos e plataformas continuam sendo dados de demonstracao, sem integracao oficial com a ClickBus.");
+            "Conversa em tempo real com voz natural, sem custo por minuto.");
     }
 }

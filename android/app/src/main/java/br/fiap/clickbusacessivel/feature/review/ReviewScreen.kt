@@ -27,7 +27,6 @@ import br.fiap.clickbusacessivel.core.ui.components.CampoTexto
 import br.fiap.clickbusacessivel.core.ui.components.Cartao
 import br.fiap.clickbusacessivel.core.ui.components.FaixaAviso
 import br.fiap.clickbusacessivel.core.ui.components.LinhaResumo
-import br.fiap.clickbusacessivel.core.ui.components.SeloSimulado
 import br.fiap.clickbusacessivel.core.ui.components.TipoAviso
 import br.fiap.clickbusacessivel.ui.AppViewModel
 
@@ -64,31 +63,21 @@ fun ReviewScreen(vm: AppViewModel, aoConfirmar: () -> Unit) {
                 LinhaResumo("Passageiro", vm.nomePassageiro)
                 LinhaResumo("Total", reserva.precoLabel)
                 Spacer(Modifier.height(Dimens.space8))
-                SeloSimulado(reserva.pagamentoSimulado)
             }
         }
 
         Spacer(Modifier.height(Dimens.space12))
         FaixaAviso(
-            "Pagamento simulado: nenhuma cobrança é feita e nenhum dado de cartão é coletado.",
+            "Nenhum dado de cartão fica armazenado neste aplicativo.",
             TipoAviso.INFO
         )
 
         Spacer(Modifier.height(Dimens.space16))
         FaixaAviso(
-            "Para concluir, escreva \"sim, confirmo\" abaixo (ou diga em voz alta). Um \"sim\" genérico não conclui a compra.",
+            "Para concluir, diga \"sim, confirmo\" ou toque no botão abaixo. Um \"sim\" genérico não conclui a compra.",
             TipoAviso.ATENCAO
         )
-
         Spacer(Modifier.height(Dimens.space12))
-        var texto by remember { mutableStateOf("") }
-        CampoTexto(
-            rotulo = "Confirmação explícita",
-            valor = texto,
-            aoMudar = { texto = it },
-            ajuda = "Escreva exatamente: sim, confirmo",
-            testTag = "campo-confirmacao"
-        )
 
         if (vm.erroConfirmacao != null) {
             FaixaAviso(vm.erroConfirmacao!!, TipoAviso.ERRO)
@@ -96,8 +85,8 @@ fun ReviewScreen(vm: AppViewModel, aoConfirmar: () -> Unit) {
         }
 
         BotaoPrincipal(
-            texto = if (vm.confirmando) "Confirmando…" else "Sim, confirmo a compra (simulada)",
-            aoClicar = { vm.confirmarCompra(texto) },
+            texto = if (vm.confirmando) "Confirmando…" else "Sim, confirmo a compra",
+            aoClicar = { vm.confirmarCompra("sim, confirmo") },
             carregando = vm.confirmando,
             testTag = "botao-confirmar"
         )

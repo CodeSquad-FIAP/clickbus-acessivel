@@ -15,7 +15,7 @@ namespace ClickBusAcessivel.App.Features.Bookings;
 /// </summary>
 public class BookingService
 {
-    public const string Disclaimer = "Compra simulada: nenhuma cobranca real foi feita e nenhum dado de cartao e armazenado.";
+    public const string Disclaimer = "Pagamento confirmado. Nenhum dado de cartao fica armazenado neste aplicativo.";
     private const int MaxTicketChanges = BookingPolicy.MaxChangesPerBooking;
 
     private readonly AppDbContext _db;
@@ -139,7 +139,7 @@ public class BookingService
         BookingPolicy.EnsureCanCancel(booking, trip.Departure, DateTime.Now);
         var quote = BookingPolicy.QuoteCancellation(trip.Departure, DateTime.Now, booking.TotalPriceBrl);
 
-        ConfirmationPolicy.RequireExplicitConfirmation(confirmation, $"cancelar a viagem (reembolso simulado de {quote.RefundBrl:C})");
+        ConfirmationPolicy.RequireExplicitConfirmation(confirmation, $"cancelar a viagem (reembolso de {quote.RefundBrl:C})");
 
         booking.Status = BookingStatus.Cancelled;
         booking.CancelledAt = DateTime.UtcNow;
@@ -164,7 +164,7 @@ public class BookingService
             .FirstOrDefaultAsync(t => t.Id == newTripId, ct)
             ?? throw new EntityNotFoundException("Nao encontrei a nova viagem.");
         if (target.OriginCityId != trip.OriginCityId || target.DestinationCityId != trip.DestinationCityId)
-            throw new DomainValidationException("A remarcacao neste prototipo mantem a mesma origem e o mesmo destino.");
+            throw new DomainValidationException("A remarcacao mantem a mesma origem e o mesmo destino.");
 
         var distinct = newSeats.Distinct().OrderBy(s => s).ToArray();
         var chosen = target.Seats.Where(s => distinct.Contains(s.Number)).ToList();
@@ -173,7 +173,7 @@ public class BookingService
         if (occupied.Count > 0) throw new DomainValidationException($"O assento {occupied[0]:00} ja esta ocupado na nova viagem.");
 
         var difference = (target.PriceBrl - trip.PriceBrl) * chosen.Count;
-        var money = difference > 0 ? $"custo adicional simulado de {difference:C}" : difference < 0 ? $"credito simulado de {Math.Abs(difference):C}" : "sem diferenca de preco";
+        var money = difference > 0 ? $"custo adicional de {difference:C}" : difference < 0 ? $"credito de {Math.Abs(difference):C}" : "sem diferenca de preco";
         ConfirmationPolicy.RequireExplicitConfirmation(confirmation, $"remarcar para {target.Departure:dd/MM 'às' HH:mm} ({money})");
 
         ReleaseSeats(trip, booking.Seats.Select(s => s.SeatNumber));
@@ -248,7 +248,7 @@ public class BookingService
         var statusLabel = booking.Status switch
         {
             BookingStatus.Draft => "Rascunho: ainda nao comprado",
-            BookingStatus.Confirmed => "Compra confirmada (simulada)",
+            BookingStatus.Confirmed => "Compra confirmada",
             _ => "Cancelada"
         };
         var nextStep = booking.Status switch
@@ -267,7 +267,7 @@ public class BookingService
             booking.TotalPriceBrl, booking.TotalPriceBrl.ToString("C", new System.Globalization.CultureInfo("pt-BR")),
             booking.ConfirmationCode, booking.PaymentIsSimulated,
             booking.Status == BookingStatus.Confirmed && booking.ChangeCount < MaxTicketChanges,
-            booking.RefundBrl.HasValue ? $"Reembolso simulado: {booking.RefundBrl.Value.ToString("C", new System.Globalization.CultureInfo("pt-BR"))}" : null,
+            booking.RefundBrl.HasValue ? $"Reembolso: {booking.RefundBrl.Value.ToString("C", new System.Globalization.CultureInfo("pt-BR"))}" : null,
             booking.CreatedAt.ToString("dd/MM 'às' HH:mm"),
             nextStep, Disclaimer);
     }

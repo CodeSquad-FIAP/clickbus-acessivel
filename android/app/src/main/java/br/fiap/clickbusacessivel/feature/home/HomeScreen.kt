@@ -26,7 +26,6 @@ import br.fiap.clickbusacessivel.core.ui.components.BotaoSecundario
 import br.fiap.clickbusacessivel.core.ui.components.Cartao
 import br.fiap.clickbusacessivel.core.ui.components.CabecalhoSecao
 import br.fiap.clickbusacessivel.core.ui.components.FaixaAviso
-import br.fiap.clickbusacessivel.core.ui.components.SeloSimulado
 import br.fiap.clickbusacessivel.ui.AppViewModel
 
 @Composable
@@ -55,7 +54,6 @@ fun HomeScreen(
                     color = AppColors.InkMuted
                 )
             }
-            SeloSimulado()
         }
 
         if (vm.erroConexao != null) {

@@ -1,7 +1,6 @@
 package br.fiap.clickbusacessivel.core.design
 
 import android.app.Activity
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
@@ -86,13 +85,13 @@ private val AppShapes = Shapes(
 @Composable
 fun ClickBusAcessivelTheme(
     prefs: AccessibilityPrefs = AccessibilityPrefs(),
-    darkTheme: Boolean = isSystemInDarkTheme(),
     content: @Composable () -> Unit
 ) {
     // "Aumentar texto" aplica 1,25x alem da escala do sistema, sem quebrar o layout.
     val scale = if (prefs.largeText) 1.25f else 1f
     val typography = AppTypography.scaled(scale)
-    val scheme = if (darkTheme) DarkScheme else LightScheme
+    // Um unico estilo visual: o app NAO segue o modo claro/escuro do sistema.
+    val scheme = LightScheme
 
     val view = LocalView.current
     if (!view.isInEditMode) {

@@ -65,15 +65,11 @@ fun ResultsScreen(vm: AppViewModel, aoEscolher: (String) -> Unit) {
             vm.erroBusca != null -> br.fiap.clickbusacessivel.core.ui.components.EstadoErro(vm.erroBusca!!) { vm.buscar() }
             lista.isEmpty() -> EstadoVazio(
                 titulo = "Nenhuma viagem encontrada",
-                mensagem = "Não há horários para esse dia e trajeto na demonstração. Tente outra data.",
+                mensagem = "Não encontramos horários para esse dia e trajeto. Tente outra data.",
                 textoAcao = "Voltar para a busca",
                 aoAcao = { vm.definirFiltroPeriodo(null) }
             )
             else -> {
-                if (vm.avisoDados.isNotBlank()) {
-                    FaixaAviso(vm.avisoDados, TipoAviso.ATENCAO)
-                    Spacer(Modifier.height(Dimens.space12))
-                }
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(Dimens.space12)) {
                     items(lista, key = { it.id }) { opcao ->
                         CartaoViagem(opcao) { aoEscolher(opcao.id) }

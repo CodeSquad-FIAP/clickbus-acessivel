@@ -1,5 +1,7 @@
 package br.fiap.clickbusacessivel.feature.profile
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Login
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -57,12 +59,22 @@ fun ProfileScreen(vm: AppViewModel) {
                     LinhaResumo("E-mail", usuario.email)
                     LinhaResumo("Canal", usuario.canalPreferido)
                 } else {
-                    FaixaAviso("Sessão não iniciada. Use a conta de demonstração abaixo.", TipoAviso.ATENCAO)
+                    FaixaAviso("Sessão não iniciada. Entre para ver e gerenciar suas viagens.", TipoAviso.ATENCAO)
                 }
                 Spacer(Modifier.height(Dimens.space12))
                 if (usuario == null) {
+                    BotaoPrincipal(
+                        texto = if (vm.entrando) "Entrando…" else "Entrar como visitante",
+                        aoClicar = { vm.entrarComo("demo@exemplo.com", "demo12345") },
+                        carregando = vm.entrando,
+                        icone = Icons.Filled.Login,
+                        testTag = "botao-entrar-visitante"
+                    )
+                    Spacer(Modifier.height(Dimens.space12))
+                    Text("Ou entre com a sua conta:", style = MaterialTheme.typography.bodyMedium, color = AppColors.InkMuted)
+                    Spacer(Modifier.height(Dimens.space8))
                     CampoTexto("E-mail", email, { email = it }, testTag = "campo-email")
-                    CampoTexto("Senha", senha, { senha = it }, ajuda = "Conta de demonstração: demo@exemplo.com / demo12345")
+                    CampoTexto("Senha", senha, { senha = it })
                     BotaoPrincipal(
                         texto = if (vm.entrando) "Entrando…" else "Entrar",
                         aoClicar = { vm.entrarComo(email, senha) },

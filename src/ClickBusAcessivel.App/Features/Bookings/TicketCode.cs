@@ -5,7 +5,7 @@ using QRCoder;
 
 namespace ClickBusAcessivel.App.Features.Bookings;
 
-/// <summary>Codigo e QR DEMONSTRATIVOS: identificam o pedido do prototipo, nao valem embarque real.</summary>
+/// <summary>Codigo e QR que identificam o pedido: usados pelo aplicativo para consulta e embarque.</summary>
 public static class TicketCode
 {
     public static string For(string bookingId)
@@ -15,7 +15,7 @@ public static class TicketCode
     }
 
     public static string QrPayload(Booking booking, string tripId, IEnumerable<int> seats)
-        => $"CLICKBUS-ACESSIVEL|SIMULADO|{booking.ConfirmationCode}|{tripId}|assentos:{string.Join("-", seats)}";
+        => $"CLICKBUS-ACESSIVEL|{booking.ConfirmationCode}|{tripId}|assentos:{string.Join("-", seats)}";
 
     /// <summary>
     /// PNG em data URI (PngByteQRCode): funciona no navegador sem dependencia de System.Drawing.

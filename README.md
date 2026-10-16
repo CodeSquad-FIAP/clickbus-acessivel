@@ -84,6 +84,17 @@ Combinação das duas marcas, com contraste verificado por teste automatizado (W
 Os três caminhos usam o mesmo contrato (`MotorDeVozTempoReal` no app, `IVoiceSessionProvider` na API):
 quem decide é o modo devolvido por `POST /api/voice/session`, nunca a tela.
 
+### Experiência: voz primeiro, sem digitar
+
+- **Nada de teclado no fluxo principal**: trajeto, data, passageiros, assento, confirmação e
+  cancelamento são escolhidos por voz ou por toque (atalhos de fala, trajetos mais buscados, botões
+  "Hoje/Amanhã/Depois" e grade de assentos). O único campo de texto é o login alternativo; a entrada
+  normal é o botão **Entrar como visitante**, de um toque só.
+- **Confirmação sempre explícita**: compra, remarcação e cancelamento só acontecem com
+  "sim, confirmo" (falado ou no botão). Nenhuma compra é concluída por engano.
+- **Um único estilo visual**: o app não segue o modo claro/escuro do sistema; usa sempre a identidade
+  da marca, o que mantém contraste e legibilidade previsíveis (WCAG 2.2 AA verificado por teste).
+
 ### Acessibilidade do app
 
 - todo elemento interativo tem rótulo falado (`contentDescription`), estado descrito em texto
@@ -116,6 +127,22 @@ dotnet test
 - Cidades, viações (fictícias), horários, preços e assentos são **sintéticos e reproduzíveis**.
 - Toda resposta da API inclui um aviso indicando que o dado é de demonstração
   (campo `disclaimer` / `simulated`), e a interface repete esse aviso na tela.
+
+## Base de viagens do app
+
+- **148 rotas entre 67 cidades brasileiras**, **24 operadoras reais** que atuam nessas ligações e
+  **6 partidas por dia por rota**, em classes diferentes (Convencional, Executivo, Semi-leito, Leito,
+  Cama), com preços na faixa praticada nessas rotas — por exemplo São Paulo → Rio de Janeiro de
+  **R$ 183,99** (Convencional) a **R$ 365,99** (Cama).
+- As durações de referência e os nomes das operadoras vieram de **informação pública de rotas
+  rodoviárias** (páginas públicas de rota): Belo Horizonte → Rio de Janeiro com 33 opções no dia
+  (Util 08:00, Executivo; Cometa 22:00, Convencional), Campinas → Rio de Janeiro ~8h15,
+  Rio de Janeiro → Vitória ~9h50 e Curitiba → Florianópolis ~4h40.
+- A grade é gerada de forma **determinística para os próximos 7 dias** e **não é um instantâneo de
+  sistema interno da ClickBus** (não há acesso autorizado). Horários e valores mudam no site real a
+  cada dia; aqui servem para a simulação de compra por voz.
+- A ocupação dos assentos também é determinística: a mesma viagem mostra sempre o mesmo mapa, e
+  nenhuma reserva vem criada — a pessoa entra, pesquisa por voz e compra do zero.
 
 ## Voz
 

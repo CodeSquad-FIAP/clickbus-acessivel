@@ -233,17 +233,3 @@ fun Cartao(modifier: Modifier = Modifier, conteudo: @Composable () -> Unit) {
     ) { conteudo() }
 }
 
-/** Selo de origem dos dados: deixa explicito o que e demonstracao. */
-@Composable
-fun SeloSimulado(simulado: Boolean = true) {
-    val fundo = if (simulado) AppColors.WarningTint else AppColors.SuccessTint
-    val cor = if (simulado) AppColors.Warning else AppColors.Success
-    Text(
-        text = if (simulado) "Dados de demonstração" else "Dados oficiais",
-        style = MaterialTheme.typography.labelSmall,
-        color = cor,
-        modifier = Modifier
-            .background(fundo, RoundedCornerShape(Dimens.radiusPill))
-            .padding(horizontal = Dimens.space8, vertical = Dimens.space4)
-    )
-}

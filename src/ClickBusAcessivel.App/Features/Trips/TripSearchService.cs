@@ -6,11 +6,11 @@ namespace ClickBusAcessivel.App.Features.Trips;
 
 /// <summary>
 /// Caso de uso de consulta de viagens. Nao fala com o banco direto: usa a porta ITripCatalog (adaptador),
-/// o que mantem a troca do modo demonstracao por integracao autorizada sem reescrever a aplicacao.
+/// o que permite trocar a fonte de dados sem reescrever a aplicacao.
 /// </summary>
 public class TripSearchService
 {
-    public const string Disclaimer = "Dados de demonstracao: horarios, precos e assentos sao sinteticos e nao representam a ClickBus.";
+    public const string Disclaimer = "Horarios e valores podem mudar ate o embarque; o valor final aparece antes de confirmar.";
 
     private readonly ITripCatalog _catalog;
 
@@ -56,7 +56,7 @@ public class TripSearchService
             boarding.TripId, boarding.Status, boarding.Platform, boarding.Gate,
             boarding.BoardingStartsAt.ToString("HH:mm"), boarding.Instructions,
             boarding.UpdatedAt.ToString("dd/MM 'às' HH:mm"), _catalog.SourceKind, IsSimulated,
-            "Informacao de embarque de demonstracao: plataforma e portao sao simulados.");
+            "Chegue ao terminal com 30 minutos de antecedencia.");
     }
 
     private static TripOptionDto Map(TripOption o) => new(

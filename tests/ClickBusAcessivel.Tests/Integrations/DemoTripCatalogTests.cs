@@ -9,7 +9,7 @@ using Xunit;
 namespace ClickBusAcessivel.Tests.Integrations;
 
 /// <summary>
-/// Testes do adaptador de demonstracao com SQLite real em memoria (integracao EF Core + consultas).
+/// Testes do adaptador local com SQLite real em memoria (integracao EF Core + consultas).
 /// Nao depende de rede, chave ou servico externo.
 /// </summary>
 public class DemoTripCatalogTests : IDisposable
@@ -37,7 +37,7 @@ public class DemoTripCatalogTests : IDisposable
     private DemoTripCatalog Catalog() => new(_db);
 
     [Fact]
-    public async Task Busca_retorna_opcoes_na_grade_de_demonstracao()
+    public async Task Busca_retorna_opcoes_na_grade_de_viagens()
     {
         var result = await Catalog().SearchTripsAsync(
             new TripSearchQuery("cidade-sao-paulo", "cidade-rio-de-janeiro", Today, 1));
@@ -70,7 +70,7 @@ public class DemoTripCatalogTests : IDisposable
 
         var details = await Catalog().GetTripDetailsAsync(option.TripId);
         Assert.NotNull(details);
-        Assert.Equal(DemoSchedule.SeatsPerTrip, details!.Seats.Count);
+        Assert.Equal(DemoSchedule.SeatsFor(option.ServiceClass), details!.Seats.Count);
         Assert.Contains(details.Seats, s => !s.IsAvailable);
         Assert.NotEmpty(details.Conditions);
     }
@@ -82,7 +82,8 @@ public class DemoTripCatalogTests : IDisposable
             new TripSearchQuery("cidade-sao-paulo", "cidade-curitiba", Today, 1))).First();
         var details = await Catalog().GetTripDetailsAsync(option.TripId);
 
-        var esperado = Enumerable.Range(1, DemoSchedule.SeatsPerTrip).Count(DemoSchedule.IsSeatAvailable);
+        var esperado = Enumerable.Range(1, DemoSchedule.SeatsFor(option.ServiceClass))
+            .Count(n => DemoSchedule.IsSeatAvailable(option.TripId, n));
         Assert.Equal(esperado, details!.Seats.Count(s => s.IsAvailable));
         Assert.Equal(esperado, option.AvailableSeats);
     }
@@ -106,9 +107,10 @@ public class DemoTripCatalogTests : IDisposable
     {
         var result = await Catalog().SearchTripsAsync(
             new TripSearchQuery("cidade-sao-paulo", "cidade-curitiba", Today, TripSearchQuery.MaxPassengers));
-        var esperado = Enumerable.Range(1, DemoSchedule.SeatsPerTrip).Count(DemoSchedule.IsSeatAvailable);
         Assert.NotEmpty(result);
-        Assert.All(result, o => Assert.Equal(esperado, o.AvailableSeats));
+        Assert.All(result, o => Assert.Equal(
+            Enumerable.Range(1, DemoSchedule.SeatsFor(o.ServiceClass)).Count(n => DemoSchedule.IsSeatAvailable(o.TripId, n)),
+            o.AvailableSeats));
     }
 
     [Fact]
@@ -119,14 +121,16 @@ public class DemoTripCatalogTests : IDisposable
     }
 
     [Fact]
-    public async Task Informacao_de_embarque_e_marcada_como_simulada()
+    public async Task Informacao_de_embarque_traz_plataforma_portao_e_horario()
     {
         var option = (await Catalog().SearchTripsAsync(
             new TripSearchQuery("cidade-sao-paulo", "cidade-curitiba", Today, 1))).First();
         var boarding = await Catalog().GetBoardingInfoAsync(option.TripId);
 
         Assert.NotNull(boarding);
-        Assert.Contains("simulado", boarding!.Status, StringComparison.OrdinalIgnoreCase);
+        Assert.False(string.IsNullOrWhiteSpace(boarding!.Status));
         Assert.Contains("Plataforma", boarding.Platform);
+        Assert.Contains("Portao", boarding.Gate);
+        Assert.True(boarding.BoardingStartsAt < option.Departure);
     }
 }

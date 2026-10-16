@@ -53,7 +53,7 @@ fun SearchScreen(vm: AppViewModel, aoBuscar: () -> Unit) {
             .verticalScroll(rememberScrollState())
             .padding(horizontal = Dimens.screenHorizontal, vertical = Dimens.screenTop)
     ) {
-        CabecalhoSecao("Buscar passagens", "Informe o trajeto. Você pode digitar ou falar na aba Voz.")
+        CabecalhoSecao("Buscar passagens", "Escolha o trajeto e a data — ou peça por voz na aba Voz.")
 
         if (vm.erroConexao != null || vm.cidades.isEmpty()) {
             FaixaAviso(
@@ -76,16 +76,24 @@ fun SearchScreen(vm: AppViewModel, aoBuscar: () -> Unit) {
                 }
                 Spacer(Modifier.height(Dimens.space12))
 
-                CampoTexto(
-                    rotulo = "Data da viagem (AAAA-MM-DD)",
-                    valor = vm.dataBusca,
-                    aoMudar = vm::definirData,
-                    ajuda = "Data escolhida: ${vm.dataFormatada}",
-                    testTag = "campo-data"
-                )
+                Text("Data da viagem: ${vm.dataFormatada}", style = MaterialTheme.typography.titleSmall, color = AppColors.Ink)
+                Spacer(Modifier.height(Dimens.space8))
                 Row(horizontalArrangement = Arrangement.spacedBy(Dimens.space8), modifier = Modifier.fillMaxWidth()) {
                     BotaoSecundario("Hoje", { vm.definirData(LocalDate.now().toString()) }, Modifier.weight(1f))
                     BotaoSecundario("Amanhã", { vm.definirData(LocalDate.now().plusDays(1).toString()) }, Modifier.weight(1f))
+                    BotaoSecundario("Depois", { vm.definirData(LocalDate.now().plusDays(2).toString()) }, Modifier.weight(1f))
+                }
+                Spacer(Modifier.height(Dimens.space12))
+                Text("Trajetos mais buscados", style = MaterialTheme.typography.titleSmall, color = AppColors.Ink)
+                Spacer(Modifier.height(Dimens.space8))
+                Row(horizontalArrangement = Arrangement.spacedBy(Dimens.space8), modifier = Modifier.fillMaxWidth()) {
+                    BotaoSecundario("SP → Rio", { vm.definirOrigem("cidade-sao-paulo"); vm.definirDestino("cidade-rio-de-janeiro") }, Modifier.weight(1f))
+                    BotaoSecundario("Rio → SP", { vm.definirOrigem("cidade-rio-de-janeiro"); vm.definirDestino("cidade-sao-paulo") }, Modifier.weight(1f))
+                }
+                Spacer(Modifier.height(Dimens.space8))
+                Row(horizontalArrangement = Arrangement.spacedBy(Dimens.space8), modifier = Modifier.fillMaxWidth()) {
+                    BotaoSecundario("SP → Curitiba", { vm.definirOrigem("cidade-sao-paulo"); vm.definirDestino("cidade-curitiba") }, Modifier.weight(1f))
+                    BotaoSecundario("SP → BH", { vm.definirOrigem("cidade-sao-paulo"); vm.definirDestino("cidade-belo-horizonte") }, Modifier.weight(1f))
                 }
 
                 Spacer(Modifier.height(Dimens.space16))

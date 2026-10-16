@@ -123,21 +123,17 @@ fun VoiceScreen(vm: AppViewModel) {
         }
 
         Spacer(Modifier.height(Dimens.space20))
-        CabecalhoSecao("Digitar comando")
-        CampoTexto(
-            rotulo = "O que você quer fazer?",
-            valor = comando,
-            aoMudar = { comando = it },
-            ajuda = "Exemplos: quero ir de São Paulo para o Rio amanhã · minhas viagens · onde eu embarco.",
-            testTag = "campo-comando"
-        )
-        BotaoPrincipal(
-            texto = "Enviar comando",
-            aoClicar = { vm.processarComando(comando); comando = "" },
-            icone = Icons.Filled.Send,
-            habilitado = comando.isNotBlank(),
-            testTag = "enviar-comando"
-        )
+        CabecalhoSecao("Atalhos de fala", "Toque em um atalho ou fale do seu jeito.")
+        listOf(
+            "Quero ir de São Paulo para o Rio de Janeiro amanhã",
+            "Quais horários tenho para São Paulo saindo de Campinas?",
+            "Minhas viagens",
+            "Onde eu embarco?",
+            "Quero falar com um atendente"
+        ).forEach { fala ->
+            BotaoSecundario(fala, { vm.processarComando(fala) }, Modifier.fillMaxWidth())
+            Spacer(Modifier.height(Dimens.space8))
+        }
 
         Spacer(Modifier.height(Dimens.space20))
         Row(verticalAlignment = Alignment.CenterVertically) {

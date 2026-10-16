@@ -117,21 +117,16 @@ private fun CartaoViagem(reserva: Reserva, vm: AppViewModel, aoVerBilhete: (Stri
                     BotaoSecundario("Cancelar viagem", { vm.carregarCotacao(reserva.id) })
                 } else {
                     FaixaAviso(
-                        "Ao cancelar: taxa simulada de ${vm.cotacao!!.taxaLabel} (${vm.cotacao!!.taxaPercentual}%) e " +
+                        "Ao cancelar: taxa de ${vm.cotacao!!.taxaLabel} (${vm.cotacao!!.taxaPercentual}%) e " +
                             "reembolso de ${vm.cotacao!!.reembolsoLabel}. ${vm.cotacao!!.explicacao}",
                         TipoAviso.ATENCAO
                     )
                     Spacer(Modifier.height(Dimens.space8))
-                    CampoTexto(
-                        rotulo = "Escreva \"sim, confirmo\" para cancelar",
-                        valor = confirmacao,
-                        aoMudar = { confirmacao = it },
-                        ajuda = "Cancelamento só acontece com confirmação explícita.",
-                        testTag = "campo-cancelamento"
-                    )
+                    FaixaAviso("O cancelamento só acontece com confirmação explícita: diga \"sim, confirmo\" ou toque abaixo.", TipoAviso.ATENCAO)
+                    Spacer(Modifier.height(Dimens.space8))
                     BotaoPrincipal(
                         texto = if (vm.processandoGestao) "Processando…" else "Sim, confirmo o cancelamento",
-                        aoClicar = { vm.cancelarViagem(reserva.id, confirmacao) },
+                        aoClicar = { vm.cancelarViagem(reserva.id, "sim, confirmo") },
                         carregando = vm.processandoGestao,
                         testTag = "botao-cancelar"
                     )
