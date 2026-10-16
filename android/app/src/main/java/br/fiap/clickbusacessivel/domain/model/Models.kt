@@ -48,9 +48,12 @@ data class Embarque(
 
 data class Usuario(val id: String, val email: String, val nome: String, val canalPreferido: String)
 
+data class EsquemaFerramenta(val nome: String, val descricao: String, val parametrosJson: String)
+
 data class SessaoVoz(
     val modo: String, val simulada: Boolean, val chaveEfemera: String?, val modelo: String, val voz: String,
-    val instrucoes: String, val urlDeChamadas: String, val ferramentas: List<String>, val aviso: String
+    val instrucoes: String, val urlDeChamadas: String, val ferramentas: List<String>, val aviso: String,
+    val esquemas: List<EsquemaFerramenta> = emptyList()
 )
 
 data class ResultadoFerramenta(val nome: String, val ok: Boolean, val mensagemErro: String?, val dados: String)

@@ -70,12 +70,19 @@ Combinação das duas marcas, com contraste verificado por teste automatizado (W
 
 ### Voz em tempo real no app
 
-- **Com chave configurada no servidor**: o app pede a sessão a `POST /api/voice/session`, recebe a
-  **credencial efêmera** e conecta por **WebRTC** em `POST /v1/realtime/calls`, com o canal de eventos
-  `oai-events` — o mesmo fluxo de voz do ChatGPT. Transcrição, interrupção (barge-in) e chamadas de
-  ferramenta trafegam nesse canal; toda ferramenta é executada pelo servidor.
-- **Sem chave**: o app usa a voz do próprio aparelho (reconhecimento e síntese locais) e continua
-  funcional, deixando claro na tela qual modo está ativo.
+- **Voz gratuita (padrão quando há chave do Google)**: com `GEMINI_API_KEY` no `.env`, o servidor
+  cria um **token efêmero** (`POST /v1beta/auth_tokens`) e o app conecta por **WebSocket** no
+  **Gemini Live API** (`BidiGenerateContent`), com áudio PCM 16 kHz na entrada e 24 kHz na saída,
+  interrupção (barge-in), transcrição dos dois lados e chamadas de ferramenta. É o modo **sem custo**;
+  a chave fica só no servidor e o aparelho recebe apenas o token curto. Chave gratuita em
+  <https://aistudio.google.com/apikey>, colada no `.env` desta máquina.
+- **OpenAI Realtime (opcional, pago)**: com `OPENAI_API_KEY` (e sem a chave do Gemini), o app recebe a
+  credencial efêmera e conecta por **WebRTC** em `POST /v1/realtime/calls`, canal `oai-events`.
+- **Sem chave nenhuma**: o app usa a voz do próprio aparelho (reconhecimento e síntese locais) e
+  continua funcional, deixando claro na tela qual modo está ativo.
+
+Os três caminhos usam o mesmo contrato (`MotorDeVozTempoReal` no app, `IVoiceSessionProvider` na API):
+quem decide é o modo devolvido por `POST /api/voice/session`, nunca a tela.
 
 ### Acessibilidade do app
 
@@ -113,16 +120,23 @@ dotnet test
 ## Voz
 
 - **Sem chave configurada:** o app roda no **modo simulado** — a fala e a escuta usam os recursos do
-  próprio navegador e o interpretador simples de comandos em português. Nenhuma chamada externa é feita.
-- **Com `OPENAI_API_KEY` configurada:** o backend cria uma **credencial efêmera** na OpenAI Realtime API
-  (`POST https://api.openai.com/v1/realtime/client_secrets`, com `OpenAI-Safety-Identifier` opaco) e o
-  navegador conecta por **WebRTC** em `POST https://api.openai.com/v1/realtime/calls`. A chave padrão
-  nunca sai do servidor.
+  próprio aparelho (ou do navegador) e o interpretador simples de comandos em português. Nenhuma
+  chamada externa é feita.
+- **Com `GEMINI_API_KEY` (gratuita, recomendada):** o backend cria um **token efêmero** no Gemini Live
+  (`POST https://generativelanguage.googleapis.com/v1beta/auth_tokens`) e o **app Android** conecta por
+  **WebSocket** em `BidiGenerateContent`, com áudio PCM 16 kHz/24 kHz, barge-in e transcrição dos dois
+  lados. A chave permanente nunca sai do servidor. Sem custo.
+- **Com `OPENAI_API_KEY` (paga, opcional):** o backend cria uma **credencial efêmera** na OpenAI Realtime
+  API (`POST https://api.openai.com/v1/realtime/client_secrets`, com `OpenAI-Safety-Identifier` opaco) e
+  o cliente conecta por **WebRTC** em `POST https://api.openai.com/v1/realtime/calls`.
 - O modelo **não executa regra de negócio**: ele pede uma **ferramenta tipada** e o backend valida
   identidade, permissões, argumentos, disponibilidade e estado antes de executar
   (`POST /api/voice/tool-calls`). Ferramentas: `search_trips`, `get_trip_details`, `select_seat`,
   `create_booking_draft`, `confirm_purchase`, `list_my_trips`, `get_ticket`, `change_booking`,
   `cancel_booking`, `get_boarding_info`, `get_terminal_directions`, `request_human_help`.
+
+O caminho gratuito (Gemini Live) está implementado no **app Android**, que é o foco do produto; a tela
+web continua usando o fluxo de credencial efêmera da OpenAI.
 
 ## Confirmação obrigatória
 

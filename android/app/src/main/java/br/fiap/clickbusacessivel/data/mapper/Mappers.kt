@@ -16,6 +16,7 @@ import br.fiap.clickbusacessivel.domain.model.Cidade
 import br.fiap.clickbusacessivel.domain.model.CotacaoCancelamento
 import br.fiap.clickbusacessivel.domain.model.DetalheViagem
 import br.fiap.clickbusacessivel.domain.model.Embarque
+import br.fiap.clickbusacessivel.domain.model.EsquemaFerramenta
 import br.fiap.clickbusacessivel.domain.model.Reserva
 import br.fiap.clickbusacessivel.domain.model.SessaoVoz
 import br.fiap.clickbusacessivel.domain.model.Usuario
@@ -60,7 +61,8 @@ fun UserDto.paraModelo() = Usuario(id = id, email = email, nome = displayName, c
 
 fun VoiceSessionDto.paraModelo() = SessaoVoz(
     modo = mode, simulada = simulated, chaveEfemera = ephemeralKey, modelo = model, voz = voice,
-    instrucoes = instructions, urlDeChamadas = callsUrl, ferramentas = tools.map { it.name }, aviso = disclaimer
+    instrucoes = instructions, urlDeChamadas = callsUrl, ferramentas = tools.map { it.name }, aviso = disclaimer,
+                esquemas = tools.map { EsquemaFerramenta(it.name, it.description, it.parametersJson) },
 )
 
 fun RefundQuote.paraModelo(emReais: (Double) -> String) = CotacaoCancelamento(

@@ -16,7 +16,7 @@ import kotlinx.coroutines.launch
  * A interface observa `estado`, `transcricao` e `modo` como estado unico (fonte da verdade).
  */
 class VoiceController(private val escopo: CoroutineScope) {
-    private var realtime: RealtimeVoiceClient? = null
+    private var motor: MotorDeVozTempoReal? = null
     private var local: LocalVoiceEngine? = null
 
     private val _estado = MutableStateFlow(EstadoVoz.DESLIGADO)
@@ -34,9 +34,9 @@ class VoiceController(private val escopo: CoroutineScope) {
     private var sessao: SessaoVoz? = null
 
     /** Prepara o motor conforme a sessao devolvida pelo backend (chamado uma vez ao entrar no app). */
-    fun configurar(sessao: SessaoVoz, realtimeClient: RealtimeVoiceClient?, localEngine: LocalVoiceEngine?) {
+    fun configurar(sessao: SessaoVoz, motorTempoReal: MotorDeVozTempoReal?, localEngine: LocalVoiceEngine?) {
         this.sessao = sessao
-        realtime = realtimeClient
+        motor = motorTempoReal
         local = localEngine
         local?.let {
             it.preparar()
@@ -49,12 +49,12 @@ class VoiceController(private val escopo: CoroutineScope) {
         escopo.launch {
             when (_modo.value) {
                 ModoVoz.TEMPO_REAL -> {
-                    if (realtime?.ativo == true) {
-                        realtime?.encerrar()
+                    if (motor?.ativo == true) {
+                        motor?.encerrar()
                         _estado.value = EstadoVoz.DESLIGADO
                     } else {
                         _erro.value = null
-                        realtime?.conectar(sessao ?: return@launch, ::tratarEvento)
+                        motor?.conectar(sessao ?: return@launch, ::tratarEvento)
                     }
                 }
                 ModoVoz.LOCAL -> local?.ouvir(
@@ -62,8 +62,11 @@ class VoiceController(private val escopo: CoroutineScope) {
                         registrar(texto, doUsuario = true)
                         aoTextoRecebido?.invoke(texto)
                     },
-                    aoEstado = { _estado.value = it },
-                    aoErro = { mensagem -> _erro.value = mensagem; _estado.value = EstadoVoz.ERRO }
+                    aoEstado = { estado -> _estado.value = estado },
+                    aoErro = { mensagem ->
+                        _erro.value = mensagem
+                        _estado.value = EstadoVoz.ERRO
+                    }
                 )
                 else -> _erro.value = "A voz ainda não está pronta. Tente novamente em instantes."
             }
@@ -101,13 +104,13 @@ class VoiceController(private val escopo: CoroutineScope) {
     }
 
     fun parar() {
-        realtime?.encerrar()
+        motor?.encerrar()
         local?.pararFala()
         _estado.value = EstadoVoz.DESLIGADO
     }
 
     fun encerrar() {
-        realtime?.encerrar()
+        motor?.encerrar()
         local?.encerrar()
     }
 

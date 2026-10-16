@@ -5,6 +5,7 @@ using ClickBusAcessivel.App.Features.Bookings;
 using ClickBusAcessivel.App.Features.Shared;
 using ClickBusAcessivel.App.Features.Trips;
 using ClickBusAcessivel.App.Features.Voice;
+using ClickBusAcessivel.App.Infrastructure;
 using ClickBusAcessivel.App.Integrations;
 using ClickBusAcessivel.Domain.Ports;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -12,6 +13,9 @@ using Microsoft.EntityFrameworkCore;
 
 // Mantem "sub" como veio no token (sem remapear para ClaimTypes.NameIdentifier).
 JwtSecurityTokenHandler.DefaultMapInboundClaims = false;
+
+// .env primeiro: chaves ficam fora do repositorio e nenhuma versao e publicada.
+EnvFile.Carregar();
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -39,13 +43,20 @@ builder.Services.AddScoped<TripSearchService>();
 builder.Services.AddScoped<AuthService>();
 builder.Services.AddScoped<BookingService>();
 
-// Voz: com OPENAI_API_KEY (ou OpenAI:ApiKey) configurada, usa a Realtime API com credencial efemera
-// criada aqui no servidor; sem chave, roda no modo SIMULADO (demonstracao e testes sem chave paga).
+// Voz: com GEMINI_API_KEY (gratuito, Google AI Studio) o servidor emite um token efemero do
+// Gemini Live e o aparelho conecta por WebSocket; com OPENAI_API_KEY, usa a Realtime API (paga).
+// Sem nenhuma chave, roda no modo SIMULADO (demonstracao e testes sem chave).
 // A chave padrao nunca vai para o frontend.
 builder.Services.AddHttpClient();
 builder.Services.AddSingleton<IVoiceSessionProvider>(sp =>
 {
     var config = sp.GetRequiredService<IConfiguration>();
+    // Preferencia: Gemini Live (gratuito) > OpenAI Realtime (pago) > modo simulado (sem chave nenhuma).
+    var gemini = config["GoogleAi:ApiKey"] ?? Environment.GetEnvironmentVariable("GEMINI_API_KEY");
+    if (!string.IsNullOrWhiteSpace(gemini))
+        return new GeminiLiveVoiceProvider(
+            sp.GetRequiredService<IHttpClientFactory>(), gemini!, sp.GetRequiredService<ILogger<GeminiLiveVoiceProvider>>());
+
     var key = config["OpenAI:ApiKey"] ?? Environment.GetEnvironmentVariable("OPENAI_API_KEY");
     return string.IsNullOrWhiteSpace(key)
         ? new MockVoiceSessionProvider()

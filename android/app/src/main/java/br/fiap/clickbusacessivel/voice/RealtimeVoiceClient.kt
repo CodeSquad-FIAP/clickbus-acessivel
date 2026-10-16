@@ -39,7 +39,7 @@ class RealtimeVoiceClient(
     private val contexto: Context,
     private val repositorio: VoiceRepository,
     private val escopo: CoroutineScope
-) {
+) : MotorDeVozTempoReal {
     private var fabrica: PeerConnectionFactory? = null
     private var conexao: PeerConnection? = null
     private var canal: DataChannel? = null
@@ -47,10 +47,10 @@ class RealtimeVoiceClient(
     private var faixaAudio: AudioTrack? = null
     private var moduloAudio: JavaAudioDeviceModule? = null
 
-    var ativo: Boolean = false
+    override var ativo: Boolean = false
         private set
 
-    suspend fun conectar(sessao: SessaoVoz, emitir: (EventoVoz) -> Unit) = withContext(Dispatchers.Default) {
+    override suspend fun conectar(sessao: SessaoVoz, emitir: (EventoVoz) -> Unit) = withContext(Dispatchers.Default) {
         val credencial = sessao.chaveEfemera
         if (credencial.isNullOrBlank() || sessao.urlDeChamadas.isBlank()) {
             emitir(EventoVoz.Erro("A conversa em tempo real precisa de credencial do servidor."))
@@ -194,7 +194,7 @@ class RealtimeVoiceClient(
         canal?.send(DataChannel.Buffer(ByteBuffer.wrap(bytes), false))
     }
 
-    fun encerrar() {
+    override fun encerrar() {
         ativo = false
         runCatching { canal?.close() }
         runCatching { conexao?.close() }

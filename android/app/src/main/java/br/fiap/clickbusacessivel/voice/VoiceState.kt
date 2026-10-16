@@ -1,5 +1,7 @@
 package br.fiap.clickbusacessivel.voice
 
+import br.fiap.clickbusacessivel.domain.model.SessaoVoz
+
 /** Estados da conversa por voz — a interface sempre mostra (e anuncia) em qual deles esta. */
 enum class EstadoVoz {
     DESLIGADO,
@@ -35,4 +37,16 @@ sealed interface EventoVoz {
     data class Ferramenta(val nome: String, val ok: Boolean, val mensagemErro: String?) : EventoVoz
     data class Erro(val mensagem: String) : EventoVoz
     data class Modo(val modo: ModoVoz, val aviso: String) : EventoVoz
+}
+
+/**
+ * Motor de conversa em tempo real. Duas implementacoes, mesmo contrato:
+ *  - RealtimeVoiceClient: OpenAI Realtime (WebRTC, paga);
+ *  - GeminiVoiceClient: Gemini Live (WebSocket, plano gratuito do Google).
+ * Quem escolhe e o modo que o backend devolveu na sessao, nunca a interface.
+ */
+interface MotorDeVozTempoReal {
+    val ativo: Boolean
+    suspend fun conectar(sessao: SessaoVoz, emitir: (EventoVoz) -> Unit)
+    fun encerrar()
 }
