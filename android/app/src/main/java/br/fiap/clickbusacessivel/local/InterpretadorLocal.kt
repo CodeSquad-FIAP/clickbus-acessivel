@@ -53,6 +53,17 @@ class InterpretadorLocal(private val motor: MotorLocal) {
             )
         }
 
+        // resposta curta com NUMERO na etapa de assento ("Eu quero 22.") — o assistente acabou de perguntar
+        if (contexto.etapa == "assentos" && contexto.viagemId != null &&
+            !contem(texto, "passageiro", "passagem", "passagens", "pessoas")) {
+            val numeroSolto = Regex("(?:^|\\s)(\\d{1,2})(?:\\s|$)").find(texto)?.groupValues?.get(1)?.toIntOrNull()
+            if (numeroSolto != null && numeroSolto in 1..44 &&
+                (texto.trim().matches(Regex("\\d{1,2}")) ||
+                    contem(texto, "quero", "pode", "assento", "no ", "numero", "coloca", "bota"))) {
+                return escolherAssentos(contexto, listOf(numeroSolto))
+            }
+        }
+
         // 1) confirmacao (compra, cancelamento ou remarcacao) — sempre pela frase exata
         if (PoliticaDeConfirmacao.eConfirmacaoExplicita(texto) && contexto.reservaId != null) {
             return when (contexto.etapa) {

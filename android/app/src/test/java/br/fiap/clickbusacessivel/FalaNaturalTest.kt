@@ -170,6 +170,21 @@ class FalaNaturalTest {
         assertTrue("formas de remarcar nao entendidas:\n" + erros.joinToString("\n"), erros.isEmpty())
     }
 
+    @Test fun `numero puro responde a pergunta 'qual assento' (frase do log)`() {
+        val busca = voz.interpretar("Quero uma passagem saindo de São Paulo para Vitória.", ContextoLocal())
+        var contexto = ContextoLocal.ler(busca.contexto)
+        contexto = ContextoLocal.ler(voz.interpretar("A escolha da Águia Branca.", contexto).contexto)
+
+        // log real: "Eu quero 22." caia em "Nao entendi" (so "assento 22" funcionava)
+        val r = voz.interpretar("Eu quero 22.", contexto)
+        assertEquals("acao=" + r.acao + " | " + r.fala.take(70), "assentos", r.acao)
+        assertTrue("fala=" + r.fala, r.fala.contains("22"))
+
+        // e continua sem confundir quantidade de passagens com assento
+        val passagens = voz.interpretar("quero 2 passagens", contexto)
+        assertFalse(passagens.fala.contains("assento 2 guardado"))
+    }
+
     @Test fun `formas de filtrar`() {
         conferir(
             "quais são as mais baratas?" to "resultados",
