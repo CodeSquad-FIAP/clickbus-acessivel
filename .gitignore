@@ -17,3 +17,7 @@ obj/
 .vs/
 .idea/
 node_modules/
+
+# Artefatos de build (o APK continha a chave do Groq no BuildConfig)
+dist/
+*.apk
