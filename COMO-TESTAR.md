@@ -8,9 +8,13 @@ catálogo, assentos, compra, bilhete com QR e a conversa por voz rodam **dentro 
 > gerados por um catálogo determinístico próprio. **Não há** integração, parceria ou acesso a
 > sistemas internos de nenhuma empresa de transporte, e **nenhum pagamento real** é processado.
 
-## 1. Jeito mais rápido: instalar o APK
+## 1. Jeito mais rápido: gerar e instalar o APK
 
-- Arquivo: **`dist/clickbus-acessivel.apk`** (também anexado em *Releases*).
+- O APK **não é versionado** (o build antigo carregava a chave do modelo dentro do `classes.dex`).
+  Gere o seu: `cd android && ./gradlew assembleDebug` → sai em
+  `android/app/build/outputs/apk/debug/app-debug.apk`.
+- Sem `android/secrets.properties` (git-ignored) o app roda no **modo de voz simulado**, sem
+  chamada externa: dá para testar o fluxo inteiro do mesmo jeito.
 - No Android: abra o arquivo e autorize "instalar de fontes desconhecidas" se ele pedir.
 - Requisito: Android 7.0 ou superior (o app foi validado até o Android 16).
 - Ao abrir, conceda a permissão de **microfone** ("Permitir enquanto usa o app").
