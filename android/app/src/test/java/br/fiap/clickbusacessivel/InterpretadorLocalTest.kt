@@ -194,8 +194,13 @@ class InterpretadorLocalTest {
 
         val comDia = falar("e a volta no dia 25/10", ContextoLocal.ler(busca.contexto))
         val voltaAmanha = falar("e a volta amanhã", ContextoLocal.ler(busca.contexto))
-        assertEquals("volta amanha -> fala=" + voltaAmanha.fala, "2026-10-17", voltaAmanha.dataVolta)
-        assertEquals("acao=" + comDia.acao + " fala=" + comDia.fala, "2026-10-25", comDia.dataVolta)
+        // Datas relativas a hoje: "amanhã" é sempre hoje + 1, e "25/10" sem ano vira
+        // 25/10 deste ano — ou do próximo, quando a data já passou (mesma regra do InterpretadorLocal).
+        val hoje = java.time.LocalDate.now()
+        val dia25 = java.time.LocalDate.of(hoje.year, 10, 25)
+            .let { if (it.isBefore(hoje)) it.plusYears(1) else it }
+        assertEquals("volta amanha -> fala=" + voltaAmanha.fala, hoje.plusDays(1).toString(), voltaAmanha.dataVolta)
+        assertEquals("acao=" + comDia.acao + " fala=" + comDia.fala, dia25.toString(), comDia.dataVolta)
     }
 
     @Test fun `cada viagem diz se e direta ou quantas paradas tem`() {
@@ -408,7 +413,10 @@ class InterpretadorLocalTest {
     @Test fun `resposta curta sim prepara a compra, mas nunca conclui`() {
         val busca = falar("Quero ir de São Paulo para o Rio hoje.")
         var contexto = ContextoLocal.ler(falar("Escolha a passagem mais barata.", ContextoLocal.ler(busca.contexto)).contexto)
-        contexto = ContextoLocal.ler(falar("Quero o assento 13.", contexto).contexto)
+        // Assento livre de verdade, não um número fixo: a ocupação é um hash determinístico
+        // do id da viagem (que inclui a data), então um assento fixo pode estar ocupado
+        // em outro dia — em 16/10 o 13 estava livre, em 04/12 não está.
+        contexto = ContextoLocal.ler(falar("Quero o assento ${assentoLivre(contexto)}.", contexto).contexto)
 
         // log real: "Sim." respondendo "Quer que eu prepare a compra?" caia em "Nao entendi"
         val sim = falar("Sim.", contexto)
