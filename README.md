@@ -38,7 +38,7 @@ android/
     feature/          home, search, results, seats, review, ticket, trips, voice, profile
     navigation/       NavHost + barra inferior + barra superior com voltar
     voice/            RealtimeVoiceClient (WebRTC) + LocalVoiceEngine + VoiceController
-  app/src/test/       21 testes unitários (paleta/contraste, período, erros, contratos da API)
+  app/src/test/       79 testes unitários (paleta/contraste, período, erros, contratos da API)
 ```
 
 ### Como compilar e rodar o app
@@ -46,12 +46,14 @@ android/
 ```bash
 cd android
 ./gradlew :app:assembleDebug          # APK em app/build/outputs/apk/debug/
-./gradlew :app:testDebugUnitTest      # 21 testes unitários (sem emulador)
+./gradlew :app:testDebugUnitTest      # 79 testes unitários (sem emulador)
 ```
 
-Com a API rodando no host (porta 5199), aponte o emulador para ela. Por padrão o build usa
-`http://10.0.2.2:5199` (rota padrão do emulador para o host). Se o firewall do Windows bloquear,
-use o encaminhamento do adb, que não exige administrador:
+Por padrão o app **não usa servidor nenhum**: ele roda em modo local, com catálogo, compras e voz
+dentro do aparelho (ver `AppConfig.kt` e `ServiceLocator.kt`). A API só entra se o build for feito
+com `-PapiBaseUrl=...`. Nesse caso, com a API rodando no host (porta 5199), aponte o emulador para
+ela com `-PapiBaseUrl=http://10.0.2.2:5199` (rota padrão do emulador para o host). Se o firewall do
+Windows bloquear, use o encaminhamento do adb, que não exige administrador:
 
 ```bash
 adb reverse tcp:5199 tcp:5199
@@ -103,7 +105,12 @@ quem decide é o modo devolvido por `POST /api/voice/session`, nunca a tela.
 - preferências no Perfil: texto maior, reduzir animações, respostas faladas e preferir voz;
 - a jornada inteira existe em texto/toque — a voz nunca é o único caminho.
 
-## Como instalar e executar a API
+## API opcional (.NET)
+
+> **Opcional.** O app Android funciona sozinho, sem servidor, banco, chave ou internet — veja
+> [COMO-TESTAR.md](COMO-TESTAR.md). Esta seção só é necessária se você quiser rodar a API .NET
+> (por exemplo, para testar o backend ou a voz em tempo real via servidor) e compilar o app com
+> `-PapiBaseUrl=...`.
 
 Pré-requisito: **.NET SDK 10**.
 
@@ -120,6 +127,9 @@ Depois abra `http://localhost:5199`. O banco SQLite é criado e alimentado autom
 ```bash
 dotnet test
 ```
+
+A suíte do backend tem **79 casos** (`tests/`, 8 arquivos: 52 `[Fact]` + 27 `[InlineData]` em 7 `[Theory]`).
+Os testes do app Android são **79 testes unitários** (`./gradlew :app:testDebugUnitTest`, sem emulador).
 
 ## Modo de demonstração
 

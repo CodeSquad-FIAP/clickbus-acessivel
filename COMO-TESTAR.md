@@ -51,12 +51,14 @@ classe e o botão pesquisar. A voz e a busca manual usam **os mesmos resultados*
   No terminal: `cd android && ./gradlew :app:assembleDebug` → APK em
   `android/app/build/outputs/apk/debug/app-debug.apk`.
 - **API opcional (.NET 10)**: `dotnet run --project src/ClickBusAcessivel.App --no-launch-profile`
-  (porta 5199) e `dotnet test` para a suíte do backend. O app só usa a API se for compilado com
+  (porta 5199) e `dotnet test` para a suíte do backend (79 casos: 52 `[Fact]` + 27 `[InlineData]` em 7 `[Theory]`). O app só usa a API se for compilado com
   `-PapiBaseUrl=...`; **por padrão ele não usa servidor algum**.
 - Testes do app: `cd android && ./gradlew :app:testDebugUnitTest` (79 testes).
 
 ## 5. Observação sobre o APK
 
-O APK distribuído traz embutida a chave gratuita do provedor de entendimento de fala, para funcionar
-sem nenhum cadastro. Por isso **não deve ser publicado em loja ou repositório público**; para uso
-fora do contexto acadêmico, gere o seu próprio APK com uma chave sua (ver `android/secrets.properties`).
+O APK **não é versionado neste repositório**: gere sempre o seu (`cd android && ./gradlew assembleDebug`).
+Um APK antigo, distribuído fora do repositório, trazia embutida a chave gratuita do provedor de
+entendimento de fala, para funcionar sem nenhum cadastro. Por isso esse APK antigo **não deve ser
+publicado em loja ou repositório público**; para uso fora do contexto acadêmico, gere o seu próprio
+APK com uma chave sua (ver `android/secrets.properties`).
