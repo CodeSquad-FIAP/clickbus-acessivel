@@ -16,7 +16,9 @@ public class DemoTripCatalogTests : IDisposable
 {
     private readonly SqliteConnection _conn;
     private readonly AppDbContext _db;
-    private static readonly DateTime Today = new(2026, 10, 20, 0, 0, 0, DateTimeKind.Utc);
+    // Relativo a hoje: o dominio recusa data passada (TripModels valida contra DateTime.Today),
+    // entao uma data fixa apodrece. O seed gera a grade a partir deste dia, como antes.
+    private static readonly DateTime Today = DateTime.Today;
 
     public DemoTripCatalogTests()
     {
